@@ -71,13 +71,13 @@ Keep each input under ~150 characters; `scripts/synthesize.py` splits longer tex
 | | |
 |---|---|
 | Base model | Audio8-TTS-Preview-0.6B (repo commit `07e40f5`) |
-| Data | 33 of 77 Mana-TTS parts + GPTInformal-Persian: 31.6 h of audio after filtering (HIGH alignment quality only, 1–20 s clips) |
+| Data | Mana-TTS + GPTInformal-Persian: ≈ 77 h of audio (≈ 55.5k utterances) after filtering (HIGH alignment quality only, 1–20 s clips) |
 | Reference conditioning | ~30% of Mana-TTS rows and 100% of GPTInformal rows trained with a same-speaker reference clip |
 | Trainable parameters | Both DualAR branches (slow + fast AR), all 601M parameters |
 | Optimizer | 8-bit AdamW, lr 3e-5, cosine schedule, 3% warmup, grad-norm clip 1.0 |
 | Precision | fp32 master weights + fp16 autocast (T4) |
 | Effective batch size | 16 (batch 2 × gradient accumulation 8) |
-| Steps / epochs | 7000 / 2 |
+| Steps / epochs | 7000 / 2 (best held-out loss at step 6000: 7.983) |
 | Hardware | 1× T4 on Google Colab, several sessions resumed from Hub checkpoints |
 | Exported weights | bf16 |
 
@@ -85,15 +85,15 @@ Keep each input under ~150 characters; `scripts/synthesize.py` splits longer tex
 
 | Metric | Value |
 |---|---|
-| Eval loss (held-out, slow + fast AR) | 8.00 at step 7000 (v0.1, trained on 10 parts: 8.80; different eval split) |
+| Eval loss (held-out, slow + fast AR) | 8.005 at step 7000 (v0.1, trained on 10 parts: 8.80; different eval split) |
 | Listening impression | Intelligible Persian speech; prosody still somewhat robotic |
 | CER, Whisper transcription of generated speech | not measured yet |
-| MOS, native listeners | not measured yet |
+| MOS, naturalness (10 listeners fluent in Persian, 20 unseen sentences, blind) | **3.32 ± 0.12** (original recordings: 4.79 ± 0.06) |
 | Speaker similarity (voice cloning) | not measured yet |
 
 ## Limitations
 
-- **Mostly single-speaker data** (31.6 h after filtering: 33 of 77 Mana-TTS parts from one speaker + GPTInformal). Voice variety and prosody are limited; cloning of unseen voices is weaker than in Audio8's supported languages.
+- **Mostly single-speaker data** (≈ 77 h after filtering: Mana-TTS from one speaker + GPTInformal). Voice variety and prosody are limited; cloning of unseen voices is weaker than in Audio8's supported languages.
 - **Limited compute** (a single Colab T4); no hyperparameter search.
 - **No G2P**: unwritten short vowels, homographs and the ezafe can be mispronounced.
 - Dates, abbreviations and Latin-script words are not specially normalized.
@@ -111,6 +111,13 @@ Apache-2.0, as a derivative of [Audio8 TTS](https://github.com/Edge0-AI/Audio8_T
 ## Citation
 
 ```bibtex
+@misc{rahimi2026audio8,
+  title  = {Teaching a Compact Codec Language Model New Languages on a Single Free GPU: Persian and Central Kurdish Adaptations of Audio8 TTS},
+  author = {Rahimi Darehbagh, Armin and Yari, Tannaz},
+  year   = {2026},
+  note   = {Preprint}
+}
+
 @misc{audio8_persian_tts_2026,
   title        = {Audio8-Persian-TTS: Adapting a Compact Multilingual TTS Model to Persian},
   author       = {Rahimi Darehbagh, Armin},

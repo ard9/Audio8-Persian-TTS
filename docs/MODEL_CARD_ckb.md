@@ -2,7 +2,7 @@
 license: cc-by-nc-4.0
 language:
   - ckb
-base_model: ArminRahimi/Audio8-TTS-Persian
+base_model: Audio8/Audio8-TTS-Preview-0.6b
 datasets:
   - aranemini/central-kurdish-tts4all
 pipeline_tag: text-to-speech
@@ -20,7 +20,16 @@ tags:
 
 # Audio8-TTS-Kurdish-Sorani
 
-A **Central Kurdish (Sorani)** fine-tune of Audio8 TTS, a 0.6B-parameter DualAR text-to-speech model with zero-shot voice cloning. Neither Central Kurdish nor Persian is among the base model's supported languages. Training started from the Persian fine-tune [ArminRahimi/Audio8-TTS-Persian](https://huggingface.co/ArminRahimi/Audio8-TTS-Persian), whose script Sorani largely shares. <!-- If you trained from the original Audio8 (INIT_MODEL = "base"), change this sentence and base_model above to Edge0/Audio8-TTS-Preview-0.6b. -->
+A **Central Kurdish (Sorani)** fine-tune of [Audio8-TTS-Preview-0.6B](https://huggingface.co/Audio8/Audio8-TTS-Preview-0.6b), a 0.6B-parameter DualAR text-to-speech model with zero-shot voice cloning. Central Kurdish is not among the base model's supported languages.
+
+This repository contains **two models** that differ only in their starting checkpoint. Both were trained with the same data, recipe, seed and 3-epoch schedule (final checkpoint, step 3,261), and each is stored in its own branch:
+
+| Branch | Starting model | MOS (1–5) | Held-out loss (step 3,000) |
+|---|---|---|---|
+| **`main`** (recommended) | Audio8-TTS-Preview-0.6B (original checkpoint) | **3.14 ± 0.10** | **7.906** |
+| `from-persian` | [ArminRahimi/Audio8-TTS-Persian](https://huggingface.co/ArminRahimi/Audio8-TTS-Persian) | 2.78 ± 0.10 | 7.953 |
+
+Original recordings scored 4.71 ± 0.06 in the same test. **Use `main`.** The `from-persian` model is released so that the comparison in the paper can be reproduced: listeners rated it less natural, and in early checkpoints it spoke Kurdish with an audible Persian accent.
 
 Training code, Colab notebook and documentation: **https://github.com/ard9/Audio8-Persian-TTS**
 
@@ -52,6 +61,7 @@ dtype = torch.bfloat16 if device == "cuda" else torch.float32
 
 processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
 model = AutoModel.from_pretrained(model_id, trust_remote_code=True, dtype=dtype).eval().to(device)
+# model initialized from Persian: add revision="from-persian" to both from_pretrained calls
 
 text = normalize_ckb("سڵاو! چۆنی؟")
 inputs = processor(text=[text], return_tensors="pt")
@@ -70,28 +80,32 @@ Or from the command line: `python scripts/synthesize.py --model ArminRahimi/Audi
 
 | | |
 |---|---|
-| Starting model | Audio8-TTS-Persian (itself fine-tuned from Audio8-TTS-Preview-0.6B, repo commit `07e40f5`) |
-| Data | central-kurdish-tts4all: ≈ 35 h of read Central Kurdish, 3 speakers (male and female audiobook narrators, male studio voice), 24 kHz, clips of 1–20 s |
+| Starting model | `main`: Audio8-TTS-Preview-0.6B (repo commit `07e40f5`); `from-persian`: Audio8-TTS-Persian |
+| Data | central-kurdish-tts4all: ≈ 35 h of read Central Kurdish, 3 speakers (male and female audiobook narrators, male studio voice), 17,383 training utterances of 1–20 s, resampled to 44.1 kHz; 200 utterances held out |
 | Default voice | The speaker with the most audio is trained without a reference clip; the other speakers always with a same-speaker reference, which teaches voice cloning |
 | Text normalization | Sorani rules: Arabic yeh/kaf → Kurdish forms, ھ → ه, heh + ZWNJ → ە, diacritics and ZWNJ removed, numbers spelled out in Kurdish |
 | Trainable parameters | Both DualAR branches (slow + fast AR), all 601M parameters |
 | Optimizer | 8-bit AdamW, lr 3e-5, cosine schedule, 3% warmup, grad-norm clip 1.0 |
-| Steps / epochs | TODO |
-| Hardware | TODO GPU on Google Colab |
+| Precision / batch | fp32 master weights + fp16 autocast; effective batch 16 (2 × 8 accumulation), seed 1234 |
+| Steps / epochs | 3,261 / 3 (both branches: final checkpoint) |
+| Hardware | 1× NVIDIA T4 (16 GB) on Google Colab, peak 10.1 GB, ≈ 7.6 s per step |
 | Exported weights | bf16 |
 
 ## Evaluation
 
 | Metric | Value |
 |---|---|
-| Eval loss (held-out, slow + fast AR) | TODO |
+| Eval loss (held-out, slow + fast AR), steps 1,000 / 2,000 / 3,000 | `main`: 8.084 / 7.924 / **7.906** · `from-persian`: 8.107 / 7.956 / 7.953 |
+| MOS, naturalness (10 native Central Kurdish listeners, 30 unseen sentences, blind, in person with headphones) | `main`: **3.14 ± 0.10** · `from-persian`: 2.78 ± 0.10 · original recordings: 4.71 ± 0.06 |
+| `main` vs. `from-persian` | 9 of 10 listeners rated `main` higher (paired t-test over listener means, p ≈ 0.003) |
 | CER, ASR transcription of generated speech | not measured yet |
-| MOS, native listeners | not measured yet |
+| Speaker similarity (voice cloning) | not measured yet |
 
 ## Limitations
 
 - **Three speakers, read speech.** Voice variety and prosody are limited; conversational speech and unseen voices are weaker.
-- **Possible Persian accent** when starting from the Persian model, especially in early checkpoints.
+- **`from-persian` only:** a Persian accent was audible in early checkpoints; the final model is still rated lower than `main`.
+- **Single run per model** and a small listening test (10 listeners, 30 sentences).
 - **Spelling follows the dataset**: the model learns pronunciation from how the transcripts are written; non-standard spellings and Latin-script words may be mispronounced.
 - The base model is a Preview checkpoint without Kurdish or Persian pre-training.
 
@@ -106,6 +120,13 @@ This model can imitate voices. Clone a voice only with the speaker's explicit co
 ## Citation
 
 ```bibtex
+@misc{rahimi2026audio8,
+  title  = {Teaching a Compact Codec Language Model New Languages on a Single Free GPU: Persian and Central Kurdish Adaptations of Audio8 TTS},
+  author = {Rahimi Darehbagh, Armin and Yari, Tannaz},
+  year   = {2026},
+  note   = {Preprint}
+}
+
 @misc{audio8_persian_tts_2026,
   title        = {Audio8-Persian-TTS: Adapting a Compact Multilingual TTS Model to Persian},
   author       = {Rahimi Darehbagh, Armin},

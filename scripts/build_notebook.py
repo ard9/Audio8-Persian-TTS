@@ -249,7 +249,7 @@ TRAIN_JSONL, EVAL_JSONL = fa.build_manifests(
 
 This notebook fine-tunes Audio8 TTS on **[central-kurdish-tts4all](https://huggingface.co/datasets/aranemini/central-kurdish-tts4all)**: about 35 hours of read Central Kurdish (Sorani) speech from 3 speakers (a male and a female audiobook narrator and a male studio voice).
 
-You can start from the original **Audio8-TTS-Preview-0.6B** or from the **Persian fine-tune** ([ArminRahimi/Audio8-TTS-Persian](https://huggingface.co/ArminRahimi/Audio8-TTS-Persian)). Persian and Sorani share most of their script, so the Persian model already links these letters to speech sounds. Set `INIT_MODEL` and use a different `RUN_NAME` for each, to compare them.
+You can start from the original **Audio8-TTS-Preview-0.6B** or from the **Persian fine-tune** ([ArminRahimi/Audio8-TTS-Persian](https://huggingface.co/ArminRahimi/Audio8-TTS-Persian)). Set `INIT_MODEL` and use a different `RUN_NAME` for each. In our matched 3-epoch runs, starting from the original Audio8 (`base`, the default) gave a higher MOS (3.14 vs. 2.78) and a lower held-out loss (7.906 vs. 7.953); starting from Persian produced a Persian accent in early checkpoints.
 
 **⚠️ Non-commercial data.** The dataset is licensed **CC BY-NC-ND 4.0**. Here that means:
 - the prepared data goes to a **private** dataset repo (sharing modified versions of the data is not allowed);
@@ -272,10 +272,10 @@ Works on Kaggle too (enable Internet and a GPU, add `HF_TOKEN` under *Add-ons �
         "settings": '''
 #@title ⚙️ Main settings (review before running)
 #@markdown **Run name** — keep it unchanged to continue the same training. Use a new name for a new experiment (e.g. one per `INIT_MODEL`).
-RUN_NAME = "audio8_ckb_v1"  #@param {type:"string"}
+RUN_NAME = "audio8_ckb_base"  #@param {type:"string"}
 LANG = "ckb"  # text normalization rules: Central Kurdish (Sorani)
-#@markdown **Starting point** — `persian`: the Persian fine-tune (shares the script); `base`: the original Audio8.
-INIT_MODEL = "persian"  #@param ["persian", "base"]
+#@markdown **Starting point** — `base`: the original Audio8 (recommended); `persian`: the Persian fine-tune (shares the script). Change `RUN_NAME` when you change this.
+INIT_MODEL = "base"  #@param ["base", "persian"]
 #@markdown ---
 #@markdown **Hugging Face storage** — data, checkpoints and samples are kept here (needs `HF_TOKEN`).
 HF_USERNAME = "ArminRahimi"  #@param {type:"string"}
@@ -340,6 +340,35 @@ The text is normalized with the Sorani rules (`LANG = "ckb"`): Arabic letter var
 """,
         "prep_cell": '''
 #@title 🧹 Prepare data (resumes after a disconnect)
+import time, threading
+from pathlib import Path
+from huggingface_hub import hf_hub_download
+from huggingface_hub.utils import disable_progress_bars
+disable_progress_bars()  # one progress bar per WAV file floods the output
+
+_hf_slots = threading.Semaphore(4)  # at most 4 downloads at the same time
+
+def _download_with_retry(repo, filename, target_dir):
+    target = Path(target_dir) / filename
+    if target.is_file() and target.stat().st_size > 0:
+        return target  # downloaded in an earlier try: no request to Hugging Face at all
+    Path(target_dir).mkdir(parents=True, exist_ok=True)
+    for attempt in range(1, 11):
+        try:
+            with _hf_slots:
+                return Path(hf_hub_download(repo_id=repo, filename=filename, repo_type="dataset",
+                                            local_dir=str(target_dir), token=fa.hf_token()))
+        except Exception as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status in (401, 403, 404) or attempt == 10:
+                raise
+            wait = min(300, 30 * attempt) if status == 429 else 10 * attempt
+            print(f"[fa] download problem ({status or type(exc).__name__}) on {filename}; "
+                  f"waiting {wait}s, try {attempt}/10", flush=True)
+            time.sleep(wait)
+
+fa._download = _download_with_retry  # replaces the downloader for this session only
+
 PLAN = {"ckb_tts4all": int(TTS4ALL_PARTS)}
 fa.prepare_all(BASE_DIR, WORK_DIR, DATA_DIR, PLAN,
                fa.PrepOptions(max_seconds=float(MAX_AUDIO_SECONDS), only_high_quality=False),

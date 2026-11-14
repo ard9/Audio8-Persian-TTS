@@ -2,7 +2,7 @@
 
 **Persian (Farsi) fine-tuning of [Audio8 TTS](https://github.com/Edge0-AI/Audio8_TTS)** — a 0.6B-parameter multilingual text-to-speech model with zero-shot voice cloning that does **not** officially support Persian.
 
-To our knowledge (checked October 2026), this is the **first public Persian adaptation of Audio8 TTS**, and it was trained on free or low-cost Google Colab hardware.
+To our knowledge (checked October 2026), this is the **first public Persian adaptation of Audio8 TTS**, and it was trained on free or low-cost Google Colab hardware. The repository also contains the **Central Kurdish (Sorani)** adaptation; both are described in our paper (see [Citation](#-citation)).
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ard9/Audio8-Persian-TTS/blob/main/notebooks/Audio8_Persian_Finetune.ipynb)
 [![Model on HF](https://img.shields.io/badge/%F0%9F%A4%97%20Model-Audio8--TTS--Persian-yellow)](https://huggingface.co/ArminRahimi/Audio8-TTS-Persian)
@@ -31,14 +31,14 @@ The voice-clone sample uses a reference clip from GPTInformal-Persian (a second 
 
 | | Value |
 |---|---|
-| Training data | 33 of 77 Mana-TTS parts + all 5 parts of GPTInformal-Persian: **31.6 h of audio** after filtering (only HIGH-alignment clips of 1–20 s kept) |
+| Training data | Mana-TTS + GPTInformal-Persian: **≈ 77 h of audio** (≈ 55.5k utterances) after filtering (only HIGH-alignment clips of 1–20 s kept) |
 | Training steps / epochs | 7000 optimizer steps / 2 epochs (effective batch 16) |
 | Hardware | 1× T4 on Google Colab (fp16 autocast), over several sessions resumed from Hub checkpoints |
-| Eval loss (slow + fast AR, held-out) | **8.00** at step 7000 (v0.1: 8.80). The two runs use different eval splits, so this is only a rough comparison. |
+| Eval loss (slow + fast AR, held-out) | **8.005** at step 7000; best 7.983 at step 6000 (v0.1: 8.80, different eval split). |
 | Generation | All test sentences reached end-of-speech at step 7000 (no run-on or truncated outputs) |
 | Listening impression | Intelligible Persian speech; prosody is still somewhat robotic. |
 | CER (Whisper ASR on generated speech) | not measured yet |
-| MOS (native listeners) | not measured yet |
+| MOS, naturalness (10 listeners, 20 unseen sentences, blind) | **3.32 ± 0.12** (original recordings: 4.79 ± 0.06) |
 
 
 ## ✨ What's in this repo
@@ -71,7 +71,8 @@ Default settings train on all 77 parts of Mana-TTS (≈ 114 h). Use `MANA_PARTS 
 
 The same pipeline, for Central Kurdish, trained on [central-kurdish-tts4all](https://huggingface.co/datasets/aranemini/central-kurdish-tts4all) (≈ 35 h of read speech, 3 speakers, 24 kHz).
 
-- **Starting point:** `INIT_MODEL = "persian"` starts from [Audio8-TTS-Persian](https://huggingface.co/ArminRahimi/Audio8-TTS-Persian), since Sorani and Persian share most of their script; `"base"` starts from the original Audio8. Use a different `RUN_NAME` for each to compare them.
+- **Starting point:** `INIT_MODEL = "base"` (default) starts from the original Audio8; `"persian"` starts from [Audio8-TTS-Persian](https://huggingface.co/ArminRahimi/Audio8-TTS-Persian). Use a different `RUN_NAME` for each. In our matched 3-epoch runs, starting from Audio8 was better: MOS **3.14 ± 0.10** vs. 2.78 ± 0.10 (original recordings 4.71; 10 native listeners, 30 unseen sentences) and held-out loss 7.906 vs. 7.953. Starting from Persian also produced a Persian accent in early checkpoints.
+- **Released models:** [ArminRahimi/Audio8-TTS-Kurdish-Sorani](https://huggingface.co/ArminRahimi/Audio8-TTS-Kurdish-Sorani): branch `main` = from Audio8 (recommended), branch `from-persian` = from the Persian model. Both are the final checkpoint (3 epochs, 3,261 steps, 1× T4).
 - **Text:** `normalize_ckb()` keeps the Sorani letters (ە ڕ ڵ ۆ ێ ڤ), unifies Arabic letter variants and spells numbers out in Kurdish (`١٤٠٢` → «هەزار و چوار سەد و دوو»).
 - **Voices:** the speaker with the most audio is the default voice (no reference clip); the other two are always trained with a same-speaker reference, so the model learns voice cloning without mixing voices.
 - **⚠️ Non-commercial:** the dataset is CC BY-NC-ND 4.0. The notebook keeps the prepared data in a **private** repo, and the model card ([`docs/MODEL_CARD_ckb.md`](docs/MODEL_CARD_ckb.md)) releases the weights under **CC BY-NC 4.0** (research, education and non-commercial use only).
@@ -137,12 +138,12 @@ python scripts/synthesize.py --model ArminRahimi/Audio8-TTS-Persian --text "سل
 
 ## ⚠️ Limitations
 
-- **Training data:** v0.2 uses 31.6 h after filtering (33 of 77 Mana-TTS parts + GPTInformal). Mana-TTS is essentially **one speaker**, and GPTInformal adds a second. Prosody and voice variety are limited (prosody still sounds somewhat robotic), and cloning of unseen voices is weaker than in Audio8's officially supported languages.
+- **Training data:** v0.2 uses ≈ 77 h after filtering (Mana-TTS + GPTInformal). Mana-TTS is essentially **one speaker**, and GPTInformal adds a second. Prosody and voice variety are limited (prosody still sounds somewhat robotic), and cloning of unseen voices is weaker than in Audio8's officially supported languages.
 - **Compute:** a single Colab T4 (7000 steps, 2 epochs). Longer schedules and hyperparameter search were not possible within this budget.
 - **No phonemizer (G2P):** Persian script omits short vowels, so the model infers pronunciation from data. Homographs (e.g. کُرد / کَرد), the ezafe (-e) and rare words can be mispronounced.
 - **Text coverage:** numbers are expanded to words, but dates, abbreviations, Latin-script words and code-switching are not handled specially.
 - **Base model:** Audio8 TTS is a *Preview* checkpoint; Persian was never part of its pre-training.
-- **Evaluation:** no human MOS study and no ASR-based intelligibility (CER) measurement yet; quality claims are based on listening only.
+- **Evaluation:** a small MOS test (10 listeners, 20–30 sentences per system); no ASR-based intelligibility (CER) measurement yet.
 - Inputs longer than ~150 characters are split into sentences and synthesized separately.
 
 ## 🛡️ Responsible use
@@ -152,7 +153,7 @@ This model can imitate voices. Only clone a voice with the speaker's explicit co
 ## 🗺️ Roadmap
 
 - [ ] Automatic intelligibility (CER with a Persian Whisper model) and speaker-similarity evaluation per checkpoint
-- [ ] Human MOS evaluation with native speakers
+- [x] Human MOS evaluation (Persian and Central Kurdish)
 - [ ] Data-size ablation (15 h vs. 50 h vs. 114 h)
 - [ ] Multi-speaker training (e.g. [ParsVoice](https://arxiv.org/abs/2510.10774))
 - [ ] Persian G2P / ezafe handling
@@ -171,9 +172,16 @@ Related Persian TTS work: [ParsVoice](https://arxiv.org/abs/2510.10774), [Persia
 
 ## 📝 Citation
 
-If you use this work, please cite it together with Audio8 TTS and the datasets:
+If you use this work, please cite the paper, together with Audio8 TTS and the datasets:
 
 ```bibtex
+@misc{rahimi2026audio8,
+  title  = {Teaching a Compact Codec Language Model New Languages on a Single Free GPU: Persian and Central Kurdish Adaptations of Audio8 TTS},
+  author = {Rahimi Darehbagh, Armin and Yari, Tannaz},
+  year   = {2026},
+  note   = {Preprint}
+}
+
 @misc{audio8_persian_tts_2026,
   title        = {Audio8-Persian-TTS: Adapting a Compact Multilingual TTS Model to Persian},
   author       = {Rahimi Darehbagh, Armin},
