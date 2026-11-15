@@ -1,4 +1,4 @@
-# Audio8-Persian-TTS 🎙️🇮🇷
+# Audio8-Persian-TTS 🎙️
 
 **Persian (Farsi) fine-tuning of [Audio8 TTS](https://github.com/Edge0-AI/Audio8_TTS)** — a 0.6B-parameter multilingual text-to-speech model with zero-shot voice cloning that does **not** officially support Persian.
 
