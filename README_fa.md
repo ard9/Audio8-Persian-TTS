@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# Audio8-Persian-TTS 🎙️🇮🇷
+# Audio8-Persian-TTS 🎙️
 
 **فاین‌تیون مدل [Audio8 TTS](https://github.com/Edge0-AI/Audio8_TTS) برای زبان فارسی.** Audio8 یک مدل چندزبانه‌ی تبدیل متن به گفتار با ۰.۶ میلیارد پارامتر و قابلیت کلون صداست که به‌طور رسمی از فارسی پشتیبانی نمی‌کند.
 
