@@ -73,7 +73,7 @@
 - **GPTInformal-Persian** (۶ ساعت، CC0): [دیتاست](https://huggingface.co/datasets/MahtaFetrat/GPTInformal-Persian)
 - **central-kurdish-tts4all** (حدود ۳۵ ساعت کردی سورانی، CC BY-NC-ND 4.0): [دیتاست](https://huggingface.co/datasets/aranemini/central-kurdish-tts4all)
 
-این کار در مقاله‌ی «Teaching a Compact Codec Language Model New Languages on a Single Free GPU: Persian and Central Kurdish Adaptations of Audio8 TTS» (آرمین رحیمی دره‌باغ و تناز یاری، ۲۰۲۶) شرح داده شده است. برای ارجاع (citation) به [README انگلیسی](README.md#-citation) مراجعه کنید.
+این کار در مقاله‌ی «Teaching a Compact Codec Language Model New Languages on a Single Free GPU: Persian and Central Kurdish Adaptations of Audio8 TTS» (آرمین رحیمی دره‌باغ و تناز یاری، ۲۰۲۶) شرح داده شده است: [doi.org/10.20944/preprints202612.0891.v1](https://doi.org/10.20944/preprints202612.0891.v1) برای ارجاع (citation) به [README انگلیسی](README.md#-citation) مراجعه کنید.
 
 ## 📄 مجوز
 
