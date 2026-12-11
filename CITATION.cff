@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this work, please cite it as below, together with Audio8 TTS and the Mana-TTS dataset."
+message: "If you use this work, please cite the paper below, together with Audio8 TTS and the datasets."
 title: "Audio8-Persian-TTS: Adapting a Compact Multilingual TTS Model to Persian"
 type: software
 authors:
@@ -12,10 +12,25 @@ date-released: "2026-10-10"
 keywords:
   - text-to-speech
   - Persian
+  - Central Kurdish
+  - Sorani
   - Farsi
   - voice cloning
   - low-resource
   - Audio8
+preferred-citation:
+  type: article
+  title: "Teaching a Compact Codec Language Model New Languages on a Single Free GPU: Persian and Central Kurdish Adaptations of Audio8 TTS"
+  authors:
+    - family-names: "Rahimi Darehbagh"
+      given-names: "Armin"
+    - family-names: "Yari"
+      given-names: "Tannaz"
+  year: 2026
+  publisher:
+    name: "Preprints.org"
+  doi: "10.20944/preprints202612.0891.v1"
+  url: "https://doi.org/10.20944/preprints202612.0891.v1"
 references:
   - type: software
     title: "Audio8 TTS Preview"

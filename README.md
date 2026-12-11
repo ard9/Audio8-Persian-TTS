@@ -2,7 +2,7 @@
 
 **Persian (Farsi) fine-tuning of [Audio8 TTS](https://github.com/Edge0-AI/Audio8_TTS)** — a 0.6B-parameter multilingual text-to-speech model with zero-shot voice cloning that does **not** officially support Persian.
 
-To our knowledge (checked October 2026), this is the **first public Persian adaptation of Audio8 TTS**, and it was trained on free or low-cost Google Colab hardware. The repository also contains the **Central Kurdish (Sorani)** adaptation; both are described in our paper (see [Citation](#-citation)).
+To our knowledge (checked October 2026), this is the **first public Persian adaptation of Audio8 TTS**, and it was trained on free or low-cost Google Colab hardware. The repository also contains the **Central Kurdish (Sorani)** adaptation; both are described in our paper: [doi.org/10.20944/preprints202612.0891.v1](https://doi.org/10.20944/preprints202612.0891.v1) (see [Citation](#-citation)).
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ard9/Audio8-Persian-TTS/blob/main/notebooks/Audio8_Persian_Finetune.ipynb)
 [![Model on HF](https://img.shields.io/badge/%F0%9F%A4%97%20Model-Audio8--TTS--Persian-yellow)](https://huggingface.co/ArminRahimi/Audio8-TTS-Persian)
@@ -177,9 +177,11 @@ If you use this work, please cite the paper, together with Audio8 TTS and the da
 ```bibtex
 @misc{rahimi2026audio8,
   title  = {Teaching a Compact Codec Language Model New Languages on a Single Free GPU: Persian and Central Kurdish Adaptations of Audio8 TTS},
-  author = {Rahimi Darehbagh, Armin and Yari, Tannaz},
-  year   = {2026},
-  note   = {Preprint}
+  author    = {Rahimi Darehbagh, Armin and Yari, Tannaz},
+  year      = {2026},
+  publisher = {Preprints.org},
+  doi       = {10.20944/preprints202612.0891.v1},
+  url       = {https://doi.org/10.20944/preprints202612.0891.v1}
 }
 
 @misc{audio8_persian_tts_2026,
