@@ -122,9 +122,11 @@ This model can imitate voices. Clone a voice only with the speaker's explicit co
 ```bibtex
 @misc{rahimi2026audio8,
   title  = {Teaching a Compact Codec Language Model New Languages on a Single Free GPU: Persian and Central Kurdish Adaptations of Audio8 TTS},
-  author = {Rahimi Darehbagh, Armin and Yari, Tannaz},
-  year   = {2026},
-  note   = {Preprint}
+  author    = {Rahimi Darehbagh, Armin and Yari, Tannaz},
+  year      = {2026},
+  publisher = {Preprints.org},
+  doi       = {10.20944/preprints202612.0891.v1},
+  url       = {https://doi.org/10.20944/preprints202612.0891.v1}
 }
 
 @misc{audio8_persian_tts_2026,
