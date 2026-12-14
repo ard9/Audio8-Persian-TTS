@@ -47,6 +47,7 @@ The voice-clone sample uses a reference clip from GPTInformal-Persian (a second 
 |---|---|
 | [`notebooks/Audio8_Persian_Finetune.ipynb`](notebooks/Audio8_Persian_Finetune.ipynb) | One-click Colab notebook: data preparation, training, per-checkpoint audio samples, testing, export and upload to Hugging Face. |
 | [`notebooks/Audio8_Kurdish_Sorani_Finetune.ipynb`](notebooks/Audio8_Kurdish_Sorani_Finetune.ipynb) | The same notebook for Central Kurdish (Sorani); see [below](#-central-kurdish-sorani). |
+| [`notebooks/v3/`](notebooks/v3) | Experiment v3: six runs (Persian, Kurdish, Kurdish from Persian, each with/without a language tag, and a joint model), all with Common Voice added. See [docs/EXPERIMENT_V3.md](docs/EXPERIMENT_V3.md). |
 | [`src/fa_tools.py`](src/fa_tools.py) | All the logic the notebook uses (embedded into it with `%%writefile`). |
 | [`scripts/synthesize.py`](scripts/synthesize.py) | Command-line inference from an exported model, a Hugging Face ID, or a raw checkpoint. |
 | [`scripts/upload_to_hf.py`](scripts/upload_to_hf.py) | Publishes an exported model and its model card to the Hugging Face Hub. |

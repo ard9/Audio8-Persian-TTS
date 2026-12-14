@@ -10,6 +10,7 @@ instead of starting over.
 from __future__ import annotations
 
 import gc
+import hashlib
 import json
 import math
 import os
@@ -18,6 +19,8 @@ import re
 import shutil
 import sys
 import tarfile
+import tempfile
+import threading
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -50,7 +53,69 @@ DATASETS: dict[str, dict[str, Any]] = {
         "metadata": "metadata.csv",
         "files": [f"part_{i:02d}" for i in range(1, 13)],
     },
+    # Common Voice 17.0 (CC0): thousands of speakers recorded with ordinary microphones. Used to
+    # teach voice cloning: every Common Voice speaker is trained with a reference clip of the
+    # same speaker, never as the default voice. Only the "train" split is used; speakers and
+    # sentences of the dev/test splits (where the unseen-speaker test set comes from) are
+    # excluded explicitly as well. Speaker IDs are replaced by short hashes. Each audio tar of
+    # the mirror is split into `subparts` parts (every clip goes to one part by a hash of its
+    # file name), so one part takes minutes to encode and a disconnect loses little work.
+    "cv_fa": {
+        "repo": "fsicoli/common_voice_17_0",
+        "format": "cv_tar",
+        "lang": "fa",
+        "cv_lang": "fa",
+        "split": "train",
+        "subparts": 8,
+        "min_up_votes": 2,
+        "max_down_votes": 0,
+        "max_per_speaker": 200,  # a few heavy contributors must not dominate
+        "ref_speakers": 3,  # reference clips stored (for the voice-clone test) for at most 3 speakers
+        "trim_silence": True,
+    },
+    "cv_ckb": {
+        "repo": "fsicoli/common_voice_17_0",
+        "format": "cv_tar",
+        "lang": "ckb",
+        "cv_lang": "ckb",
+        "split": "train",
+        "subparts": 8,
+        "min_up_votes": 2,
+        "max_down_votes": 0,
+        "max_per_speaker": 200,
+        "ref_speakers": 3,
+        "trim_silence": True,
+    },
 }
+
+
+def dataset_lang(name: str) -> str:
+    return DATASETS[name].get("lang", "fa")
+
+
+def _list_source_files(repo: str) -> list[str]:
+    from huggingface_hub import HfApi
+
+    return list(HfApi(token=hf_token()).list_repo_files(repo, repo_type="dataset"))
+
+
+def _natural_key(text: str) -> list[Any]:
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", text)]
+
+
+def dataset_files(name: str) -> list[str]:
+    """The parts of a dataset, in a fixed order. Common Voice parts are listed from the mirror once."""
+    spec = DATASETS[name]
+    if "files" not in spec:
+        if spec.get("format") != "cv_tar":
+            raise ValueError(f"{name}: no file list")
+        prefix = f"audio/{spec['cv_lang']}/{spec['split']}/"
+        tars = sorted((f for f in _list_source_files(spec["repo"]) if f.startswith(prefix) and f.endswith(".tar")),
+                      key=_natural_key)
+        if not tars:
+            raise RuntimeError(f"{name}: no audio tars under {prefix} in {spec['repo']}")
+        spec["files"] = [f"{tar}|{k}" for tar in tars for k in range(int(spec.get("subparts", 1)))]
+    return spec["files"]
 
 
 def log(message: str) -> None:
@@ -348,7 +413,7 @@ tags:
   - farsi
   - audio8
   - codec-codes
-pretty_name: Mana-TTS + GPTInformal as Audio8 codec codes
+pretty_name: Mana-TTS + GPTInformal + Common Voice as Audio8 codec codes
 ---
 
 # Persian speech as Audio8 codec codes
@@ -358,9 +423,13 @@ each `shards/*.tar` holds one part of a source dataset, converted to Audio8 TTS 
 (`[10, T]` int16 arrays, ~21.5 frames per second) plus a JSONL manifest with the normalized text.
 Using these files skips downloading and encoding the raw audio.
 
-Sources (both CC0-1.0):
+Sources (all CC0-1.0):
 - [Mana-TTS](https://huggingface.co/datasets/MahtaFetrat/Mana-TTS) — Qharabagh et al., NAACL 2025
 - [GPTInformal-Persian](https://huggingface.co/datasets/MahtaFetrat/GPTInformal-Persian)
+- Common Voice 17.0, Persian, `train` split only (`shards/cv_fa__*`) — Ardila et al., LREC 2020,
+  via the [fsicoli/common_voice_17_0](https://huggingface.co/datasets/fsicoli/common_voice_17_0) mirror.
+  Speaker IDs are replaced by short hashes; at most 200 clips per speaker; leading and trailing
+  silence is trimmed.
 
 The codes can be decoded back to audio with the Audio8 codec, so the original speakers' voices are
 contained here. As requested by the dataset authors, do not use this data to imitate the speakers'
@@ -386,7 +455,9 @@ pretty_name: central-kurdish-tts4all as Audio8 codec codes (private)
 
 Pre-encoded training data for the Central Kurdish (Sorani) notebook of
 [Audio8-Persian-TTS](https://github.com/ard9/Audio8-Persian-TTS), made from
-[aranemini/central-kurdish-tts4all](https://huggingface.co/datasets/aranemini/central-kurdish-tts4all).
+[aranemini/central-kurdish-tts4all](https://huggingface.co/datasets/aranemini/central-kurdish-tts4all)
+and (in `shards/cv_ckb__*`) the `train` split of Common Voice 17.0 Central Kurdish (CC0-1.0, speaker
+IDs replaced by short hashes).
 
 **Keep this repository private.** The source is licensed CC BY-NC-ND 4.0, which does not allow
 sharing modified versions; these codec codes can be decoded back to the original voices.
@@ -456,7 +527,15 @@ class HubStore:
             repo_type="dataset", commit_message=message or f"Add {path}"))
         self.data_files().add(path)
 
-    def ensure_data_card(self) -> None:
+    def ensure_data_card(self, update: bool = False) -> None:
+        """Upload the dataset card if the repo has none; with ``update``, also replace an older text."""
+        if update and "README.md" in self.data_files():
+            with tempfile.TemporaryDirectory() as tmp:
+                current = self.download_data("README.md", Path(tmp)).read_text("utf-8")
+            if current != self.data_card:
+                self.api.upload_file(path_or_fileobj=self.data_card.encode("utf-8"), path_in_repo="README.md",
+                                     repo_id=self.data_repo, repo_type="dataset", commit_message="Update dataset card")
+            return
         if "README.md" not in self.data_files():
             self.api.upload_file(path_or_fileobj=self.data_card.encode("utf-8"), path_in_repo="README.md",
                                  repo_id=self.data_repo, repo_type="dataset", commit_message="Add dataset card")
@@ -527,6 +606,26 @@ class HubStore:
                 log(f"could not squash history ({type(exc).__name__}: {exc})")
         return removed
 
+    def download_checkpoint_weights(self, run: str, local_dir: Path) -> Path | None:
+        """Only the weights and trainer state of a run's newest checkpoint (no optimizer state):
+        enough to start another run from it."""
+        steps = self.remote_checkpoints(run)
+        if not steps:
+            return None
+        name = f"checkpoint-{steps[-1]}"
+        target = Path(local_dir) / name
+        staging = Path(local_dir) / ".hub_weights"
+        for rel in ("model.safetensors", "trainer_state.json"):
+            if not (target / rel).is_file():
+                path = f"runs/{run}/checkpoints/{name}/{rel}"
+                log(f"downloading {path} from {self.train_repo} ...")
+                local = self._retry(f"download {rel}", lambda path=path: self.api.hf_hub_download(
+                    repo_id=self.train_repo, filename=path, repo_type="model", local_dir=str(staging)))
+                target.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(local), target / rel)
+        shutil.rmtree(staging, ignore_errors=True)
+        return target
+
     def download_latest_checkpoint(self, run: str, output_dir: Path) -> Path | None:
         steps = self.remote_checkpoints(run)
         if not steps:
@@ -537,13 +636,18 @@ class HubStore:
         return Path(output_dir) / name
 
 
-def pick_clone_reference(refs: list[dict[str, Any]], manifest_dir: str | Path) -> dict[str, Any] | None:
-    """A reference clip of a speaker other than the default voice (for the voice-clone test)."""
+def pick_clone_reference(refs: list[dict[str, Any]], manifest_dir: str | Path,
+                         lang: str | None = None) -> dict[str, Any] | None:
+    """A reference clip of a speaker other than the default voice(s) (for the voice-clone test),
+    optionally of one language."""
     voices_file = Path(manifest_dir) / "voices.json"
     default = json.loads(voices_file.read_text("utf-8"))["default"] if voices_file.is_file() else None
+    defaults = set(default) if isinstance(default, list) else {default}
     for ref in refs:
+        if lang is not None and DATASETS.get(ref["dataset"], {}).get("lang", "fa") != lang:
+            continue
         voice = f"{ref['dataset']}:{ref['speaker']}" if ref.get("speaker") else ref["dataset"]
-        if voice != default:
+        if voice not in defaults:
             return ref
     return None
 
@@ -645,6 +749,126 @@ def iter_csv_wav_rows(rows: list[dict[str, str]], audio_dir: Path) -> Iterator[d
             "audio": audio.mean(axis=1),
             "samplerate": int(rate),
         }
+
+
+def _short_hash(text: str, length: int = 10) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()[:length]
+
+
+def _read_cv_tsv(path: Path) -> list[dict[str, str]]:
+    import csv
+
+    csv.field_size_limit(10**7)
+    with path.open(encoding="utf-8", newline="") as handle:
+        return [{k: (v or "") for k, v in row.items() if k}
+                for row in csv.DictReader(handle, delimiter="\t", quoting=csv.QUOTE_NONE)]
+
+
+_CV_SELECTIONS: dict[str, dict[str, tuple[str, str]]] = {}
+
+
+def cv_selection(dataset: str, download_dir: Path) -> dict[str, tuple[str, str]]:
+    """Common Voice clips to use: file name -> (sentence, anonymous speaker id).
+
+    Keeps clips with enough up votes and no down votes, drops any speaker or sentence that also
+    occurs in the dev or test split, keeps at most ``max_per_speaker`` clips per speaker (picked
+    by a hash of the file name, so the choice never changes) and drops speakers with a single
+    clip (a reference clip must come from another recording of the same speaker).
+    """
+    if dataset in _CV_SELECTIONS:
+        return _CV_SELECTIONS[dataset]
+    spec = DATASETS[dataset]
+    lang, split = spec["cv_lang"], spec["split"]
+    held_out_speakers: set[str] = set()
+    held_out_sentences: set[str] = set()
+    for other in ("dev", "test"):
+        if other == split:
+            continue
+        for row in _read_cv_tsv(_download(spec["repo"], f"transcript/{lang}/{other}.tsv", download_dir)):
+            held_out_speakers.add(row.get("client_id", ""))
+            held_out_sentences.add(normalize_text(row.get("sentence", ""), spec.get("lang", "fa")))
+    rows = _read_cv_tsv(_download(spec["repo"], f"transcript/{lang}/{split}.tsv", download_dir))
+    by_speaker: dict[str, list[dict[str, str]]] = {}
+    dropped = {"votes": 0, "held_out_speaker": 0, "held_out_sentence": 0}
+    for row in rows:
+        try:
+            up, down = int(row.get("up_votes") or 0), int(row.get("down_votes") or 0)
+        except ValueError:
+            up, down = 0, 1
+        if up < int(spec.get("min_up_votes", 2)) or down > int(spec.get("max_down_votes", 0)):
+            dropped["votes"] += 1
+        elif row.get("client_id", "") in held_out_speakers:
+            dropped["held_out_speaker"] += 1
+        elif normalize_text(row.get("sentence", ""), spec.get("lang", "fa")) in held_out_sentences:
+            dropped["held_out_sentence"] += 1
+        else:
+            by_speaker.setdefault(row["client_id"], []).append(row)
+    selected: dict[str, tuple[str, str]] = {}
+    cap = int(spec.get("max_per_speaker", 10**9))
+    for client_id, items in by_speaker.items():
+        items = sorted(items, key=lambda r: _short_hash(r["path"], 16))[:cap]
+        if len(items) < 2:
+            continue
+        speaker = "cv" + _short_hash(client_id)
+        for row in items:
+            selected[Path(row["path"]).name] = (row["sentence"], speaker)
+    speakers = len({s for _, s in selected.values()})
+    log(f"{dataset}: {len(selected)} of {len(rows)} clips from {speakers} speakers selected; dropped {dropped}")
+    _CV_SELECTIONS[dataset] = selected
+    return selected
+
+
+def cv_part_of(name: str, parts: int) -> int:
+    return int(_short_hash(name, 8), 16) % max(1, parts)
+
+
+def iter_cv_tar_rows(tar_path: Path, selected: dict[str, tuple[str, str]], part: int, parts: int
+                     ) -> Iterator[dict[str, Any]]:
+    """Yield the selected clips of one sub-part of a Common Voice audio tar."""
+    with tarfile.open(tar_path, "r") as handle:
+        for member in handle:
+            name = Path(member.name).name
+            if not member.isfile() or name not in selected or cv_part_of(name, parts) != part:
+                continue
+            data = handle.extractfile(member).read()
+            try:
+                audio, rate = _decode_audio_bytes(data)
+            except Exception as exc:
+                log(f"could not decode {name}: {type(exc).__name__}: {exc}")
+                continue
+            sentence, speaker = selected[name]
+            yield {"file_name": name, "transcript": sentence, "speaker": speaker, "audio": audio, "samplerate": rate}
+
+
+def _decode_audio_bytes(data: bytes) -> tuple[np.ndarray, int]:
+    """WAV/FLAC/OGG/MP3 bytes -> mono float32. MP3 needs libsndfile >= 1.1; otherwise ffmpeg is used."""
+    import io
+    import subprocess
+
+    import soundfile as sf
+
+    try:
+        array, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+        return array.mean(axis=1), int(rate)
+    except Exception:
+        result = subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-f", "f32le", "-ac", "1", "-ar", str(CODEC_SAMPLE_RATE), "pipe:1"],
+            input=data, capture_output=True, check=True)
+        return np.frombuffer(result.stdout, dtype=np.float32).copy(), CODEC_SAMPLE_RATE
+
+
+def trim_silence(audio: np.ndarray, rate: int, threshold_db: float = -40.0, pad_seconds: float = 0.15) -> np.ndarray:
+    """Cut leading/trailing silence (Common Voice clips often start and end with a second of it)."""
+    frame = max(1, int(rate * 0.02))
+    count = audio.size // frame
+    if count < 3:
+        return audio
+    rms = np.sqrt(np.mean(audio[: count * frame].reshape(count, frame) ** 2, axis=1) + 1e-12)
+    loud = np.nonzero(rms > max(float(rms.max()) * 10 ** (threshold_db / 20), 1e-4))[0]
+    if loud.size == 0:
+        return audio
+    pad = int(pad_seconds * rate)
+    return audio[max(0, loud[0] * frame - pad) : min(audio.size, (loud[-1] + 1) * frame + pad)]
 
 
 def _decode_audio_cell(cell: Any) -> tuple[np.ndarray, int]:
@@ -756,21 +980,37 @@ class PrepOptions:
 
 
 def _shard_name(dataset: str, filename: str) -> str:
+    if "|" in filename:  # a sub-part of a Common Voice tar: "audio/fa/train/fa_train_0.tar|3"
+        tar, index = filename.rsplit("|", 1)
+        return f"{dataset}__{Path(tar).stem}_p{int(index):02d}"
     return f"{dataset}__{Path(filename).stem}"
 
 
+_DOWNLOAD_SLOTS = threading.Semaphore(4)  # at most 4 downloads at the same time (avoids HTTP 429)
+
+
 def _download(repo: str, filename: str, target_dir: Path) -> Path:
+    """Download one file of a source dataset, with retries. A file already on disk is reused
+    without asking Hugging Face at all (thousands of WAV files would hit the rate limit)."""
     from huggingface_hub import hf_hub_download
 
-    target_dir.mkdir(parents=True, exist_ok=True)
-    path = hf_hub_download(
-        repo_id=repo,
-        filename=filename,
-        repo_type="dataset",
-        local_dir=str(target_dir),
-        token=hf_token(),
-    )
-    return Path(path)
+    target = Path(target_dir) / filename
+    if target.is_file() and target.stat().st_size > 0:
+        return target
+    Path(target_dir).mkdir(parents=True, exist_ok=True)
+    for attempt in range(1, 11):
+        try:
+            with _DOWNLOAD_SLOTS:
+                return Path(hf_hub_download(repo_id=repo, filename=filename, repo_type="dataset",
+                                            local_dir=str(target_dir), token=hf_token()))
+        except Exception as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status in (401, 403, 404) or attempt == 10:
+                raise
+            wait = min(300, 30 * attempt) if status == 429 else 10 * attempt
+            log(f"download problem ({status or type(exc).__name__}) on {filename}; waiting {wait}s, try {attempt}/10")
+            time.sleep(wait)
+    raise RuntimeError("unreachable")
 
 
 def _atomic_copy(local: Path, final: Path) -> None:
@@ -838,6 +1078,17 @@ def prepare_shard(
         def cleanup() -> None:
             for r in part_rows:
                 (source_dir / r["file_name"]).unlink(missing_ok=True)
+    elif spec.get("format") == "cv_tar":
+        source_dir = work_dir / "downloads" / dataset
+        selected = cv_selection(dataset, source_dir)
+        tar_name, part_index = filename.rsplit("|", 1)
+        parts = int(spec.get("subparts", 1))
+        cv_tar = _download(spec["repo"], tar_name, source_dir)
+        source_rows = iter_cv_tar_rows(cv_tar, selected, int(part_index), parts)
+
+        def cleanup() -> None:  # the tar is shared by its sub-parts: delete it after the last one
+            if int(part_index) == parts - 1:
+                cv_tar.unlink(missing_ok=True)
     else:
         parquet = _download(spec["repo"], filename, work_dir / "downloads")
         source_rows = iter_parquet_rows(parquet)
@@ -854,6 +1105,13 @@ def prepare_shard(
 
     def ref_count(speaker: str | None) -> int:
         return sum(1 for r in refs if r["dataset"] == dataset and r.get("speaker") == speaker)
+
+    def ref_allowed(speaker: str | None) -> bool:
+        limit = spec.get("ref_speakers")  # datasets with thousands of speakers keep refs for a few only
+        if limit is None:
+            return True
+        with_refs = {r.get("speaker") for r in refs if r["dataset"] == dataset}
+        return speaker in with_refs or len(with_refs) < int(limit)
 
     def flush() -> None:
         if not pending:
@@ -887,7 +1145,7 @@ def prepare_shard(
                 if speaker:  # multi-speaker datasets; references are paired per speaker
                     row["speaker"] = speaker
                 rows.append(row)
-                if ref_count(speaker) < options.refs_per_dataset and 4.0 <= seconds <= 9.0:
+                if ref_count(speaker) < options.refs_per_dataset and 4.0 <= seconds <= 9.0 and ref_allowed(speaker):
                     ref_dir = data_dir / "refs"
                     ref_dir.mkdir(parents=True, exist_ok=True)
                     ref_path = ref_dir / f"{sample_id}.wav"
@@ -908,6 +1166,8 @@ def prepare_shard(
             skipped["text"] += 1
             continue
         rate = int(float(row.get("samplerate") or CODEC_SAMPLE_RATE))
+        if spec.get("trim_silence"):
+            row["audio"] = trim_silence(row["audio"], rate)
         seconds = row["audio"].size / max(rate, 1)
         if not options.min_seconds <= seconds <= options.max_seconds:
             skipped["length"] += 1
@@ -976,7 +1236,7 @@ def prepare_all(
             holder["encoder"] = CodecEncoder(base_dir)
         return holder["encoder"]
 
-    jobs = [(name, f) for name, count in plan.items() for f in DATASETS[name]["files"][: max(0, count)]]
+    jobs = [(name, f) for name, count in plan.items() for f in dataset_files(name)[: max(0, count)]]
     try:
         for index, (dataset, filename) in enumerate(jobs, 1):
             result = prepare_shard(get_encoder, dataset, filename, work_dir, data_dir, options, refs, hub)
@@ -1003,6 +1263,15 @@ def prepare_all(
 # ---------------------------------------------------------------------------
 
 
+def _voice_of(row: dict[str, Any]) -> str:
+    return f"{row['dataset']}:{row['speaker']}" if row.get("speaker") else row["dataset"]
+
+
+def lang_tag_text(text: str, lang: str) -> str:
+    """The language tag put in front of the text when a model is trained with tags: "[fa] ..."."""
+    return f"[{lang}] {text}"
+
+
 def build_manifests(
     base_dir: str | Path,
     repo_dir: str | Path,
@@ -1019,19 +1288,26 @@ def build_manifests(
     manifest_dir: str | Path | None = None,
     hub: HubStore | None = None,
     run: str | None = None,
+    lang_tag: bool = False,
+    repeat: dict[str, float] | None = None,
 ) -> tuple[Path, Path]:
     """Build train/eval JSONL files in the repo's prepared format.
 
-    Rows from datasets in ``always_reference`` are trained with a reference clip
-    of the same speaker, so the default (no-reference) voice stays Mana's while
-    the model also learns Persian voice cloning. The manifests are stored on
-    on the Hub and reused, keeping the sample order identical across sessions.
+    References are always from the same speaker: rows are grouped into voices by their
+    ``speaker`` field (multi-speaker datasets) or by dataset. ``default_voice`` names the voices
+    trained without a reference (comma-separated, one per language); ``"auto"`` picks, for each
+    language, the voice with the most audio (Common Voice speakers are never picked). Every
+    other voice always gets a reference, so the voice used when no reference is given stays a
+    single speaker per language, while the model also learns voice cloning. Without
+    ``default_voice`` the datasets in ``always_reference`` always get a reference and the rest
+    get one with probability ``reference_prob``.
 
-    References are always from the same speaker: rows are grouped by their
-    ``speaker`` field (multi-speaker datasets) or by dataset. ``default_voice``
-    picks the only group trained without references ("auto" = the group with the
-    most audio); every other group always gets one, so the voice used when no
-    reference is given stays a single speaker.
+    ``lang_tag`` puts "[fa] " / "[ckb] " in front of every text. ``repeat`` maps a dataset to a
+    repeat factor (e.g. ``{"ckb_tts4all": 2}``) to oversample it; each copy gets its own
+    reference clip. Evaluation rows are picked per language from the non-Common-Voice datasets
+    by a hash of their id, so runs that share those datasets share the same evaluation set.
+    The manifests are stored on the Hub and reused, keeping the sample order identical across
+    sessions.
     """
     import torch
 
@@ -1041,9 +1317,14 @@ def build_manifests(
     work_dir, data_dir = Path(work_dir), Path(data_dir)
     manifests_dir = Path(manifest_dir) if manifest_dir else data_dir / "manifests"
     train_path, eval_path = work_dir / "train.jsonl", work_dir / "eval.jsonl"
-    key: dict[str, Any] = {"plan": plan, "max_length": max_length, "ref": reference_prob}
-    if default_voice is not None:  # left out otherwise, so existing Persian manifests are reused
+    repeat = {k: float(v) for k, v in (repeat or {}).items() if float(v) != 1.0}
+    key: dict[str, Any] = {"plan": plan, "max_length": max_length, "ref": reference_prob, "format": 3}
+    if default_voice is not None:
         key["default_voice"] = default_voice
+    if lang_tag:
+        key["lang_tag"] = True
+    if repeat:
+        key["repeat"] = repeat
     plan_key = json.dumps(key, sort_keys=True)
     plan_file = manifests_dir / "plan.json"
     if hub is not None and run and not rebuild and not plan_file.is_file():
@@ -1058,8 +1339,10 @@ def build_manifests(
         shutil.copyfile(manifests_dir / "eval.jsonl", eval_path)
         log("reused saved manifests (same data plan)")
         return train_path, eval_path
+    if plan_file.is_file() and plan_file.read_text("utf-8") != plan_key and run:
+        log(f"note: the saved manifests of {run} were made with other settings; building new ones")
 
-    wanted = {_shard_name(n, f) for n, c in plan.items() for f in DATASETS[n]["files"][:c]}
+    wanted = {_shard_name(n, f) for n, c in plan.items() for f in dataset_files(n)[:c]}
     rows: list[dict[str, Any]] = []
     for manifest in sorted((work_dir / "shards").glob("*.jsonl")):
         if manifest.stem not in wanted:
@@ -1068,31 +1351,57 @@ def build_manifests(
             rows.extend(json.loads(line) for line in handle if line.strip())
     if not rows:
         raise RuntimeError("no prepared data found; run the data preparation cell first")
+    missing = sorted(wanted - {m.stem for m in (work_dir / "shards").glob("*.jsonl")})
+    if missing:
+        log(f"warning: {len(missing)} planned parts are not prepared, e.g. {missing[:3]}")
 
     tokenizer = load_processor(base_dir).tokenizer
     config = load_config(base_dir)
-    rng = random.Random(seed)
     by_voice: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        voice = f"{row['dataset']}:{row['speaker']}" if row.get("speaker") else row["dataset"]
-        by_voice.setdefault(voice, []).append(row)
+        by_voice.setdefault(_voice_of(row), []).append(row)
+    voice_lang = {v: dataset_lang(items[0]["dataset"]) for v, items in by_voice.items()}
+    is_cv = {v: DATASETS[items[0]["dataset"]].get("format") == "cv_tar" for v, items in by_voice.items()}
     candidates = {
         name: [r for r in items if 3 * FRAMES_PER_SECOND <= r["frames"] <= 9 * FRAMES_PER_SECOND]
         for name, items in by_voice.items()
     }
-    if default_voice == "auto":
-        default_voice = max(by_voice, key=lambda v: sum(r["seconds"] for r in by_voice[v]))
-    if default_voice is not None:
-        if default_voice not in by_voice:
-            raise ValueError(f"default_voice {default_voice!r} not found; voices: {sorted(by_voice)}")
-        log(f"voices: {sorted(by_voice)}; default (no reference): {default_voice}")
 
-    def fits(row: dict[str, Any], ref: dict[str, Any] | None) -> bool:
+    defaults: list[str] = []
+    if default_voice is not None:
+        names = [s.strip() for s in str(default_voice).split(",") if s.strip()] or ["auto"]
+        for name in names:
+            if name != "auto":
+                if name not in by_voice:
+                    shown = sorted(v for v in by_voice if not is_cv[v])
+                    raise ValueError(f"default_voice {name!r} not found; voices: {shown}")
+                defaults.append(name)
+        if "auto" in names:
+            for lang in sorted(set(voice_lang.values())):
+                if any(voice_lang[d] == lang for d in defaults):
+                    continue
+                pool = [v for v in by_voice if voice_lang[v] == lang and not is_cv[v]]
+                if pool:
+                    defaults.append(max(pool, key=lambda v: sum(r["seconds"] for r in by_voice[v])))
+        cv_voices = sum(is_cv.values())
+        shown = sorted(v for v in by_voice if not is_cv[v])
+        log(f"voices: {shown}" + (f" + {cv_voices} Common Voice speakers" if cv_voices else "")
+            + f"; default (no reference): {defaults}")
+
+    # Evaluation rows: per language, from the non-Common-Voice datasets, by a hash of the id.
+    eval_ids: set[str] = set()
+    for lang in sorted(set(voice_lang.values())):
+        pool = sorted((r["id"] for v, items in by_voice.items() if voice_lang[v] == lang and not is_cv[v]
+                       for r in items), key=lambda i: _short_hash(f"{seed}:{i}", 16))
+        if pool:
+            eval_ids.update(pool[: min(eval_size, max(1, len(pool) // 20))])
+
+    def fits(text: str, row: dict[str, Any], ref: dict[str, Any] | None) -> bool:
         try:
             build_sft_example(
                 tokenizer=tokenizer,
                 config=config,
-                text=row["text"],
+                text=text,
                 target_codes=load_codes(work_dir / row["target_codes"]),
                 reference_codes=load_codes(work_dir / ref["target_codes"]) if ref else None,
                 reference_text=ref["text"] if ref else None,
@@ -1102,39 +1411,48 @@ def build_manifests(
         except ValueError:
             return False
 
-    final_rows: list[dict[str, Any]] = []
+    train_rows: list[dict[str, Any]] = []
+    eval_rows: list[dict[str, Any]] = []
     dropped = 0
     no_reference = 0
     for name in sorted(by_voice):
-        if default_voice is not None:
-            prob = reference_prob if name == default_voice else 1.0
+        if defaults:
+            prob = reference_prob if name in defaults else 1.0
         else:
             prob = 1.0 if name in always_reference else reference_prob
         pool = candidates.get(name) or []
+        lang = voice_lang[name]
         for row in by_voice[name]:
-            ref = None
-            if pool and rng.random() < prob:
-                for _ in range(5):
-                    pick = rng.choice(pool)
-                    if pick["id"] != row["id"]:
-                        ref = pick
-                        break
-            if ref is not None and not fits(row, ref):
+            in_eval = row["id"] in eval_ids
+            factor = 1.0 if in_eval else repeat.get(row["dataset"], 1.0)
+            # Each row draws from its own seeded generator: the same row gets the same reference
+            # in every run, whatever other data the run has.
+            rng = random.Random(f"{seed}:{row['id']}")
+            copies = int(factor) + (1 if rng.random() < factor - int(factor) else 0)
+            text = lang_tag_text(row["text"], lang) if lang_tag else row["text"]
+            for _copy in range(copies):
                 ref = None
-            if ref is None and default_voice is not None and name != default_voice:
-                no_reference += 1  # would leak this speaker into the default (no-reference) voice
-                continue
-            if ref is None and not fits(row, None):
-                dropped += 1
-                continue
-            item = {"id": row["id"], "text": row["text"], "target_codes": row["target_codes"]}
-            if ref is not None:
-                item.update(reference_codes=ref["target_codes"], reference_text=ref["text"])
-            final_rows.append(item)
+                if pool and rng.random() < prob:
+                    for _ in range(5):
+                        pick = rng.choice(pool)
+                        if pick["id"] != row["id"]:
+                            ref = pick
+                            break
+                if ref is not None and not fits(text, row, ref):
+                    ref = None
+                if ref is None and defaults and name not in defaults:
+                    no_reference += 1  # would leak this speaker into the default (no-reference) voice
+                    continue
+                if ref is None and not fits(text, row, None):
+                    dropped += 1
+                    continue
+                item = {"id": row["id"], "text": text, "target_codes": row["target_codes"]}
+                if ref is not None:
+                    item.update(reference_codes=ref["target_codes"], reference_text=ref["text"])
+                (eval_rows if in_eval else train_rows).append(item)
 
-    rng.shuffle(final_rows)
-    eval_size = min(eval_size, max(1, len(final_rows) // 20))
-    eval_rows, train_rows = final_rows[:eval_size], final_rows[eval_size:]
+    random.Random(seed).shuffle(train_rows)
+    eval_rows.sort(key=lambda r: _short_hash(f"{seed}:{r['id']}", 16))
     for path, items in ((train_path, train_rows), (eval_path, eval_rows)):
         with path.open("w", encoding="utf-8") as handle:
             for item in items:
@@ -1143,16 +1461,23 @@ def build_manifests(
     shutil.copyfile(train_path, manifests_dir / "train.jsonl")
     shutil.copyfile(eval_path, manifests_dir / "eval.jsonl")
     plan_file.write_text(plan_key, "utf-8")
-    if default_voice is not None:
-        (manifests_dir / "voices.json").write_text(
-            json.dumps({"default": default_voice, "voices": sorted(by_voice)}, ensure_ascii=False), "utf-8")
+    if defaults:
+        (manifests_dir / "voices.json").write_text(json.dumps(
+            {"default": defaults[0] if len(defaults) == 1 else defaults, "defaults": defaults,
+             "default_by_lang": {voice_lang[d]: d for d in defaults}, "lang_tag": bool(lang_tag),
+             "voices": sorted(by_voice)}, ensure_ascii=False), "utf-8")
     if hub is not None and run:
         hub.push_run_files(run, manifests_dir, "manifests")
+    final_rows = train_rows + eval_rows
     with_ref = sum(1 for r in final_rows if "reference_codes" in r)
+    hours: dict[str, float] = {}
+    for row in rows:
+        hours[row["dataset"]] = hours.get(row["dataset"], 0.0) + row["seconds"] / 3600
     log(
         f"manifests: train={len(train_rows)} eval={len(eval_rows)} "
         f"with_reference={with_ref} dropped_too_long={dropped}"
         + (f" dropped_no_reference={no_reference}" if no_reference else "")
+        + " | hours: " + ", ".join(f"{k}={v:.1f}" for k, v in sorted(hours.items()))
     )
     del tokenizer
     torch.cuda.empty_cache() if torch.cuda.is_available() else None
@@ -1199,11 +1524,18 @@ def synthesize(
     top_k: int = 50,
     seed: int | None = 1234,
     lang: str = "fa",
+    lang_tag: bool = False,
 ) -> tuple[np.ndarray, int, bool]:
-    """Generate one waveform. Long text is split into chunks and joined."""
+    """Generate one waveform. Long text is split into chunks and joined.
+
+    ``lang_tag`` must match training: a model trained with language tags gets "[fa] " /
+    "[ckb] " in front of every chunk (not in front of the reference transcript).
+    """
     import torch
 
     chunks = split_sentences(text, lang=lang)
+    if lang_tag:
+        chunks = [lang_tag_text(chunk, lang) for chunk in chunks]
     if not chunks:
         raise ValueError("text is empty after normalization")
     device = next(model.parameters()).device
@@ -1260,20 +1592,26 @@ def write_samples(
     model,
     processor,
     out_dir: Path,
-    sentences: list[str],
+    sentences: list[Any],
     reference: dict[str, Any] | None,
     max_frames: int,
     title: str,
     lang: str = "fa",
+    lang_tag: bool = False,
 ) -> list[dict[str, Any]]:
+    """Each sentence is a text (in ``lang``) or a (lang, text) pair, for models with two languages.
+    The voice-clone sample reads the first sentence in the reference clip's language, if one is given."""
     import soundfile as sf
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    jobs = [(f"s{i + 1:02d}", text, None) for i, text in enumerate(sentences)]
-    if reference:
-        jobs.append(("clone", sentences[0], reference))
+    pairs = [tuple(s) if isinstance(s, (list, tuple)) else (lang, s) for s in sentences]
+    jobs = [(f"s{i + 1:02d}", text, None, text_lang) for i, (text_lang, text) in enumerate(pairs)]
+    if reference and pairs:
+        ref_lang = DATASETS.get(reference.get("dataset", ""), {}).get("lang")
+        clone_lang, clone_text = next((p for p in pairs if p[0] == ref_lang), pairs[0])
+        jobs.append(("clone", clone_text, reference, clone_lang))
     records = []
-    for name, text, ref in jobs:
+    for name, text, ref, text_lang in jobs:
         started = time.time()
         audio, rate, finished = synthesize(
             model,
@@ -1282,7 +1620,8 @@ def write_samples(
             reference_audio=ref["audio"] if ref else None,
             reference_text=ref["text"] if ref else None,
             max_frames=max_frames,
-            lang=lang,
+            lang=text_lang,
+            lang_tag=lang_tag,
         )
         path = out_dir / f"{name}.wav"
         sf.write(path, audio, rate)
@@ -1290,7 +1629,7 @@ def write_samples(
         label = "voice clone" if ref else f"sentence {name[1:]}"
         _show_audio(path, f"{title} | {label} | {len(audio) / rate:.1f}s{note}")
         records.append(
-            {"file": path.name, "text": text, "clone": bool(ref), "finished": finished,
+            {"file": path.name, "text": text, "lang": text_lang, "clone": bool(ref), "finished": finished,
              "seconds": round(len(audio) / rate, 2), "gen_seconds": round(time.time() - started, 1)}
         )
     return records
@@ -1407,6 +1746,7 @@ class TrainConfig:
     optim: str = "adamw_8bit"
     test_sentences: tuple[str, ...] = ()
     lang: str = "fa"  # text normalization for the test sentences: "fa" or "ckb"
+    lang_tag: bool = False  # the model is trained with "[fa] " / "[ckb] " in front of the text
     clone_reference: dict[str, Any] | None = None
     sample_max_frames: int = 500
     logging_steps: int = 20
@@ -1550,7 +1890,7 @@ def train(cfg: TrainConfig) -> Path | None:
                 try:
                     records = write_samples(
                         core, processor, samples_dir / f"step_{step:07d}", list(cfg.test_sentences),
-                        reference, cfg.sample_max_frames, header, lang=cfg.lang,
+                        reference, cfg.sample_max_frames, header, lang=cfg.lang, lang_tag=cfg.lang_tag,
                     )
                 except Exception as exc:  # samples must never stop training
                     log(f"sample generation failed at step {step}: {type(exc).__name__}: {exc}")
@@ -1695,8 +2035,27 @@ def load_for_inference(base_dir: str | Path, checkpoint: Path | None):
     return model, load_processor(base_dir)
 
 
-def export_model(base_dir: str | Path, checkpoint: str | Path, export_dir: str | Path) -> Path:
-    """Standalone bf16 model folder (code, tokenizer, codec, weights) loadable with AutoModel."""
+def training_progress(checkpoint: str | Path) -> tuple[int, int]:
+    """(step reached, total steps planned) from a checkpoint's trainer_state.json."""
+    state = json.loads((Path(checkpoint) / "trainer_state.json").read_text("utf-8"))
+    return int(state.get("global_step", 0)), int(state.get("max_steps", 0))
+
+
+MODEL_INFO_FILE = "audio8_finetune.json"
+
+
+def read_model_info(model_dir: str | Path) -> dict[str, Any]:
+    """What a fine-tuned model folder says about itself (languages, language tags), if anything."""
+    path = Path(model_dir) / MODEL_INFO_FILE
+    return json.loads(path.read_text("utf-8")) if path.is_file() else {}
+
+
+def export_model(base_dir: str | Path, checkpoint: str | Path, export_dir: str | Path,
+                 info: dict[str, Any] | None = None) -> Path:
+    """Standalone bf16 model folder (code, tokenizer, codec, weights) loadable with AutoModel.
+
+    ``info`` (e.g. ``{"languages": ["fa"], "lang_tag": True}``) is saved as audio8_finetune.json,
+    so whoever uses the model knows whether to put "[fa] " in front of the text."""
     import torch
     from safetensors.torch import load_file, save_file
 
@@ -1718,6 +2077,8 @@ def export_model(base_dir: str | Path, checkpoint: str | Path, export_dir: str |
     merged = {k: (v.to(torch.bfloat16) if v.is_floating_point() else v).contiguous() for k, v in merged.items()}
     temporary = export_dir / "model.safetensors.partial"
     save_file(merged, str(temporary), metadata={"format": "pt"})
+    if info is not None:  # written before the weights, whose presence marks a complete export
+        (export_dir / MODEL_INFO_FILE).write_text(json.dumps(info, ensure_ascii=False, indent=1), "utf-8")
     os.replace(temporary, export_dir / "model.safetensors")
     log(f"exported to {export_dir}")
     return export_dir
