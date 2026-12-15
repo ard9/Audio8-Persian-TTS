@@ -393,7 +393,15 @@ def hf_token() -> str | None:
     try:  # Kaggle: Add-ons -> Secrets -> HF_TOKEN
         from kaggle_secrets import UserSecretsClient  # type: ignore
 
-        return UserSecretsClient().get_secret("HF_TOKEN")
+        token = UserSecretsClient().get_secret("HF_TOKEN")
+        if token:
+            return token
+    except Exception:
+        pass
+    try:  # a token saved by huggingface_hub.login()
+        from huggingface_hub import get_token
+
+        return get_token()
     except Exception:
         return None
 

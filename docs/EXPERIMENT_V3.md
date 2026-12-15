@@ -1,5 +1,9 @@
 # Experiment v3: six runs with Common Voice
 
+Why: the v0.2 models ignore the reference voice on unseen speakers (see
+[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md), section 4). Common Voice adds thousands of speakers, each always
+trained with a same-speaker reference.
+
 Six Colab notebooks in [`notebooks/v3/`](../notebooks/v3), one per run. All runs are trained
 from scratch with the same settings (3 epochs, learning rate 3e-5, seed 1234, `MAX_LENGTH`
 1024), and all add the Common Voice 17.0 `train` split of their language(s).
@@ -64,8 +68,10 @@ tell which models need the tag.
 
 ## After training
 
-1. Evaluate every run on the unseen-speaker test set (CER/WER, speaker similarity), with the language
-   tag where the model was trained with one.
+1. Evaluate every run with [`notebooks/eval/Evaluate_Unseen_Speakers.ipynb`](../notebooks/eval/Evaluate_Unseen_Speakers.ipynb)
+   (CER/WER, speaker similarity, voice-cloning diagnosis). It reads each run's final checkpoint from the
+   training repo, adds the language tag where needed, skips runs that have not finished, and prints a
+   table for [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md).
 2. Run the listening test (MOS + SMOS) with mos-lab.
 3. Each notebook uploads its exported model to a **private** repo `audio8-v3-<run>`. Publish only after
    the comparison; Kurdish models are non-commercial (CC BY-NC 4.0).
