@@ -1,7 +1,7 @@
 # Experiment v3: six runs with Common Voice
 
 Why: the v0.2 models ignore the reference voice on unseen speakers (see
-[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md), section 4). Common Voice adds thousands of speakers, each always
+[EXPERIMENT_LOG.md](EXPERIMENT_LOG.md), section 4). Common Voice adds many speakers (157 for Persian after filtering), each always
 trained with a same-speaker reference.
 
 Six Colab notebooks in [`notebooks/v3/`](../notebooks/v3), one per run. All runs are trained

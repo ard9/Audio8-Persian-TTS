@@ -116,8 +116,8 @@ repeats all of this on all 50 items, with `gap` and `outputs_alike` (section 1 o
 Consequences:
 - The v0.2 models should be described as working with their default voice; claims of zero-shot cloning
   for Persian/Kurdish need a limitation note (README, model cards, paper revision).
-- Experiment v3 adds Common Voice so that thousands of speakers are always trained with a same-speaker
-  reference (section 5).
+- Experiment v3 adds Common Voice so that many speakers (157 for Persian) are always trained with a
+  same-speaker reference (section 5).
 
 ## 5. Experiment v3 (PR #2)
 
@@ -131,7 +131,7 @@ Kurdish with tags. Decisions and their reasons:
 | ≥ 2 up / 0 down votes, ≤ 200 clips per speaker, speakers with one clip dropped, silence trimmed | quality; no speaker dominates; a reference must come from another clip of the same speaker |
 | Speaker IDs replaced by `cv` + 10 hex chars of SHA-1 | no re-identification of Common Voice contributors |
 | Common Voice speakers always trained **with** a reference, never as default voice | teaches cloning; keeps one stable default voice per language |
-| Reference clips (for the clone test) stored for at most 3 Common Voice speakers | thousands of uploads would hit the Hub rate limit |
+| Reference clips (for the clone test) stored for at most 3 Common Voice speakers | one upload per clip would hit the Hub rate limit |
 | Each Common Voice tar split into 8 parts | one part takes minutes; a Colab disconnect loses little |
 | Language tag as a text prefix (`[fa] `, `[ckb] `), not a new token; reference transcript untagged | no change to the tokenizer or codes; the data need not be encoded again |
 | Evaluation set: 200 clips per language, chosen by a hash of the clip ID, never Common Voice | every run of a language reports eval loss on the same clips |
@@ -145,6 +145,16 @@ Kurdish with tags. Decisions and their reasons:
 (0.45–0.56), `gap` clearly positive, while CER stays at or below v0.2 (fa ≈ 5 %, ckb ≈ 7 %).
 During training, the `clone.wav` sample of each checkpoint is a quick check: gender and timbre should
 follow the reference.
+
+**Data actually selected** (from the data-preparation logs):
+
+| Date | Source | Selection |
+|---|---|---|
+| 15 Dec 2026 | Common Voice 17.0 `fa` `train` (run 1) | 13,290 of 28,893 clips from **157 speakers**. Dropped: 1,274 for votes, 394 because the sentence also occurs in dev/test, 0 for dev/test speakers (the official splits already separate speakers). The rest was removed by the 200-clips-per-speaker cap and the one-clip-speaker rule: a few contributors recorded most of the split. One audio tar (713 MB) → 8 parts. |
+
+Note: 157 speakers is far fewer than "thousands", but far more than the 2 Persian voices of v0.2
+(Mana-TTS, GPTInformal). Using the larger `validated` split (minus dev/test speakers and sentences)
+would add speakers; kept as an option if v3 still does not clone well.
 
 Results: to be added here after each run (the evaluation notebook prints a ready Markdown table).
 

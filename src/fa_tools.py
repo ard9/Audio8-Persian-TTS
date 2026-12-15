@@ -53,7 +53,7 @@ DATASETS: dict[str, dict[str, Any]] = {
         "metadata": "metadata.csv",
         "files": [f"part_{i:02d}" for i in range(1, 13)],
     },
-    # Common Voice 17.0 (CC0): thousands of speakers recorded with ordinary microphones. Used to
+    # Common Voice 17.0 (CC0): many speakers recorded with ordinary microphones. Used to
     # teach voice cloning: every Common Voice speaker is trained with a reference clip of the
     # same speaker, never as the default voice. Only the "train" split is used; speakers and
     # sentences of the dev/test splits (where the unseen-speaker test set comes from) are
@@ -1115,7 +1115,7 @@ def prepare_shard(
         return sum(1 for r in refs if r["dataset"] == dataset and r.get("speaker") == speaker)
 
     def ref_allowed(speaker: str | None) -> bool:
-        limit = spec.get("ref_speakers")  # datasets with thousands of speakers keep refs for a few only
+        limit = spec.get("ref_speakers")  # datasets with many speakers keep refs for a few only
         if limit is None:
             return True
         with_refs = {r.get("speaker") for r in refs if r["dataset"] == dataset}
