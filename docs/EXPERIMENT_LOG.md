@@ -27,6 +27,7 @@ Audio8 اصلی بدون فاین‌تیون صدا را تقلید می‌کن�
 | Unseen-speaker test set, all evaluation outputs and results | HF dataset `ArminRahimi/audio8-unseen-speaker-testset` (`fa.jsonl`, `ckb.jsonl`, `outputs/<system>/`, `results_*.csv`) | private |
 | Experiment v3 exported models | HF `ArminRahimi/audio8-v3-<run>` (created by the notebooks) | private until published |
 | Paper (preprint) | Preprints.org, DOI [10.20944/preprints202612.0891.v1](https://doi.org/10.20944/preprints202612.0891.v1) | public |
+| Paper materials: LaTeX source, **raw MOS ratings** (pseudonymous listeners), training logs (`trainer_state_*.json`), figure script, detailed notes up to 15 Nov 2026 (`PROJECT_STATUS.md`) | GitHub `ard9/audio8-paper` | **private** |
 
 Notebooks:
 
@@ -45,8 +46,8 @@ check that the committed notebooks match them.
 
 | When | What |
 |---|---|
-| Oct 2026 | Persian model v0.1, then v0.2 (Mana-TTS + GPTInformal, ≈ 77 h, 7000 steps / 2 epochs on one T4). Kurdish models from Audio8 base and from the Persian model (tts4all, 12 parts). |
-| Nov–Dec 2026 | Human listening test (10 listeners, blind, headphones). Persian MOS 3.32 ± 0.12 (recordings 4.79 ± 0.06); the Kurdish numbers are in the paper. |
+| Oct–Nov 2026 | Persian model v0.1, then v0.2 (Mana-TTS + GPTInformal, ≈ 77 h); Kurdish runs from Audio8 base and from the Persian model (tts4all, ≈ 35 h). Details in section 2a. |
+| Nov 2026 | Listening tests (section 2a). Persian MOS 3.32 ± 0.12; Kurdish 3.14 ± 0.10 (from Audio8) vs. 2.78 ± 0.10 (from Persian). |
 | Dec 2026 | Paper on Preprints.org (DOI above). arXiv was skipped: no endorsement could be obtained. Unsolicited journal invitations after publication were ignored (predatory). |
 | Dec 2026 | Unseen-speaker test set built from Common Voice 17.0; v0.2 models evaluated on it (section 3). |
 | Dec 2026 | `mos-lab` listening-test app built; pilot study `audio8-pilot` (84 items) published as a demo. |
@@ -56,6 +57,47 @@ check that the committed notebooks match them.
 Conference plan: **SSW 2027** (deadline 1 April 2027; 4 pages, anonymized). Alternatives considered:
 Interspeech 2027 (deadline around 9 February 2027) and the LoResLM workshop (around 7 January 2027).
 Check the official dates before relying on them.
+
+## 2a. The v0.2 runs and the preprint (facts from `ard9/audio8-paper`)
+
+All runs: one T4 on Colab, fp16 autocast with fp32 master weights, 8-bit AdamW, lr 3e-5, cosine with 3 %
+warm-up, batch 2 × 8 accumulation = 16, max length 1024, seed 1234, eval/save every 1000 steps. Peak
+memory 10.1 of 14.6 GB. Kurdish speed: 7.6 s per step incl. evaluation and samples ≈ 2.3 h per epoch of
+35 h of speech. `eval_loss` = slow + fast cross-entropy on 200 held-out utterances of **seen** speakers
+(not a voice-cloning test).
+
+| Run (training repo) | Start | Schedule | Held-out loss | Used as |
+|---|---|---|---|---|
+| Persian (`audio8-fa-training`) | Audio8 | cosine set for 10 epochs, stopped at step 8000 (2.3 epochs); lr still near peak | best 7.983 at step 6000; 8.005 at 7000 | **released model = step 7000** |
+| Kurdish `audio8_ckb_base_v2` | Audio8 | 3 epochs, 3261 steps | 8.084 / 7.924 / 7.906 (steps 1000/2000/3000) | HF `main`; MOS 3.14 |
+| Kurdish `audio8_ckb_from_fa` | Persian model | 3 epochs, 3261 steps | 8.107 / 7.956 / 7.953 | HF `from-persian`; MOS 2.78 |
+| Kurdish rerun from Persian (uploaded as `audio8_ckb_v1`) | Persian model | 3261 steps | within 0.0004 of `from_fa` | reproducibility check |
+| Kurdish old `audio8_ckb_v1` | Audio8 | 2 → 5 epochs by resuming (lr restarted each time), 5435 steps | best 7.906 at 3000 | earlier release; not rated in the final test |
+
+Kurdish data: central-kurdish-tts4all, 17,383 training utterances, ≈ 35 h, 3 speakers. Persian: ≈ 55.5k
+utterances, ≈ 77 h, 2 voices (Mana-TTS, GPTInformal).
+
+Pitfalls found then: the Kurdish notebook once defaulted to `INIT_MODEL = "persian"`, so a run meant to
+start from Audio8 started from Persian (found 7 Nov 2026 by comparing step-20 losses: base 11.52 vs
+Persian 11.68); resuming with more epochs restarts the cosine schedule. An earlier Kurdish MOS test
+(3.60 / 3.95) was removed from the paper (no raw data; checkpoints unclear). A tag/no-tag run mentioned
+then (eval 8.245 / 7.964 / 7.895) has no logs and is not used.
+
+Listening tests (raw ratings and `mos_stats.py` in `ard9/audio8-paper`): 10 listeners, native Central
+Kurdish speakers fluent in Persian; blind, random order, unseen sentences, original recordings included.
+Persian: 10 × 20 ratings per system; Kurdish: 10 × 30, in person with headphones, both models with the
+same reference speaker. 95 % CI over all ratings.
+
+| | Original | Fine-tuned from Audio8 | Fine-tuned from Persian |
+|---|---|---|---|
+| Persian | 4.79 ± 0.06 | 3.32 ± 0.12 | – |
+| Central Kurdish | 4.71 ± 0.06 | **3.14 ± 0.10** | 2.78 ± 0.10 |
+
+Audio8-init beat Persian-init for 9/10 listeners and 24/30 sentences; paired t-test over listener means
+p ≈ 0.003. The paper attributes this to a Persian accent (shared script, different letter-to-sound
+mapping) and proposes a **language tag** for joint training: the origin of runs 4–6 of v3. The paper
+states that unseen-speaker voice cloning was *not* evaluated; it describes the reference-conditioning
+scheme as a way of "still learning voice cloning", which section 4 shows did not hold.
 
 ## 3. Unseen-speaker test set and the v0.2 evaluation
 
@@ -115,7 +157,9 @@ repeats all of this on all 50 items, with `gap` and `outputs_alike` (section 1 o
 
 Consequences:
 - The v0.2 models should be described as working with their default voice; claims of zero-shot cloning
-  for Persian/Kurdish need a limitation note (README, model cards, paper revision).
+  for Persian/Kurdish need a limitation note (README, model cards, paper revision). In the preprint, the
+  sentence on the training scheme "while still learning voice cloning" (Method, default voice) needs this
+  correction in the next version.
 - Experiment v3 adds Common Voice so that many speakers (157 for Persian) are always trained with a
   same-speaker reference (section 5).
 
@@ -155,6 +199,10 @@ follow the reference.
 Note: 157 speakers is far fewer than "thousands", but far more than the 2 Persian voices of v0.2
 (Mana-TTS, GPTInformal). Using the larger `validated` split (minus dev/test speakers and sentences)
 would add speakers; kept as an option if v3 still does not clone well.
+
+Rough time estimate from the v0.2 speed (2.3 h per epoch of 35 h on a T4): run 1 ≈ 77 h + ≈ 15–18 h of
+Common Voice ≈ 6 h per epoch, ≈ 18 h for 3 epochs; Kurdish runs ≈ 35 h + Common Voice; joint run ≈ sum
+of both. Replace with measured numbers.
 
 Results: to be added here after each run (the evaluation notebook prints a ready Markdown table).
 
