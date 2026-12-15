@@ -51,7 +51,7 @@ check that the committed notebooks match them.
 | Dec 2026 | Unseen-speaker test set built from Common Voice 17.0; v0.2 models evaluated on it (section 3). |
 | Dec 2026 | `mos-lab` listening-test app built; pilot study `audio8-pilot` (84 items) published as a demo. |
 | 14 Dec 2026 | Experiment v3 code and notebooks (PR #2). |
-| 15 Dec 2026 | Voice-cloning diagnosis (section 4): the v0.2 models ignore the reference voice. New evaluation notebook. |
+| 15 Dec 2026 | Voice-cloning diagnosis (section 4): the v0.2 models ignore the reference voice. New evaluation notebook. Commit history of both repos rewritten to remove the wrong "noreply" author. |
 
 Conference plan: **SSW 2027** (deadline 1 April 2027; 4 pages, anonymized). Alternatives considered:
 Interspeech 2027 (deadline around 9 February 2027) and the LoResLM workshop (around 7 January 2027).
@@ -159,8 +159,10 @@ Results: to be added here after each run (the evaluation notebook prints a ready
 - GitHub Pages for mos-lab had to be enabled by hand (the API returned 403).
 - Two early commits (`ard9/mos-lab` 997d8b5, `ard9/Audio8-Persian-TTS` 8082eda) carry the author e-mail
   `noreply@users.noreply.github.com`, which GitHub links to an unrelated account named "noreply".
-  Rewriting them needs a force push; not done (no decision yet). Later commits use
-  `68514250+ard9@users.noreply.github.com`.
+  **Fixed on 15 Dec 2026** with the author's approval: the history of both repos was rewritten
+  (`git filter-repo --mailmap`, file contents unchanged) and force-pushed; all commit IDs changed
+  (e.g. `Audio8-Persian-TTS` main is now `7daf6d8`, `mos-lab` main `2771898`). Old clones must be cloned
+  again. GitHub may take a while to drop "noreply" from the contributors list.
 
 ## 7. Open items
 
@@ -168,5 +170,5 @@ Results: to be added here after each run (the evaluation notebook prints a ready
 - [ ] Limitation note on voice cloning for v0.2 in the README, model cards and the paper revision.
 - [ ] F5-TTS (Central Kurdish, `aranemini/central-kurdish-tts`) as a baseline: the inspection cell's output is still needed to write its synthesis cell.
 - [ ] mos-lab: create the Google Sheet backend (Apps Script `/exec` URL) and the final study with the v3 models.
-- [ ] Decide whether to rewrite the two "noreply" commits (force push).
+- [x] Rewrite the two "noreply" commits (done 15 Dec 2026, see section 6).
 - [ ] Conference paper (SSW 2027): 4 pages, ISCA template, anonymized, with the v3 results.
