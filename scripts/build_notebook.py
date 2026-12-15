@@ -21,6 +21,13 @@ REPO_COMMIT = "07e40f5d0b03fc473635ef378654bfb581027ac3"
 NOTEBOOKS = {
     "fa": "Audio8_Persian_Finetune.ipynb",
     "ckb": "Audio8_Kurdish_Sorani_Finetune.ipynb",
+    # Experiment v3: six runs, one notebook each (see V3_RUNS below and docs/EXPERIMENT_V3.md).
+    "v3_1": "v3/V3_1_Persian_base.ipynb",
+    "v3_2": "v3/V3_2_Kurdish_base.ipynb",
+    "v3_3": "v3/V3_3_Kurdish_from_Persian.ipynb",
+    "v3_4": "v3/V3_4_Persian_tagged.ipynb",
+    "v3_5": "v3/V3_5_Kurdish_tagged_from_Persian_tagged.ipynb",
+    "v3_6": "v3/V3_6_Joint_Persian_Kurdish_tagged.ipynb",
 }
 
 SECTION = "# ---------------------------------------------------------------------------\n# "
@@ -412,12 +419,378 @@ TRAIN_JSONL, EVAL_JSONL = fa.build_manifests(
 
 
 # ---------------------------------------------------------------------------
+# Experiment v3: six runs, one notebook each
+# ---------------------------------------------------------------------------
+# Every run adds the Common Voice 17.0 `train` split of its language(s) and uses the same
+# training settings, so the runs can be compared. Runs 3 and 5 start from the final checkpoint
+# of runs 1 and 4 (read straight from the private training repo).
+
+V3_RUNS = {
+    "v3_1": {"n": 1, "run": "fa_v3_base", "langs": ("fa",), "tag": False, "init": None,
+             "title": "Persian, starting from the original Audio8"},
+    "v3_2": {"n": 2, "run": "ckb_v3_base", "langs": ("ckb",), "tag": False, "init": None,
+             "title": "Central Kurdish, starting from the original Audio8"},
+    "v3_3": {"n": 3, "run": "ckb_v3_from_fa", "langs": ("ckb",), "tag": False, "init": "v3_1",
+             "title": "Central Kurdish, starting from the Persian model of run 1"},
+    "v3_4": {"n": 4, "run": "fa_v3_tag", "langs": ("fa",), "tag": True, "init": None,
+             "title": "Persian with a language tag, starting from the original Audio8"},
+    "v3_5": {"n": 5, "run": "ckb_v3_tag_from_fa_tag", "langs": ("ckb",), "tag": True, "init": "v3_4",
+             "title": "Central Kurdish with a language tag, starting from the tagged Persian model of run 4"},
+    "v3_6": {"n": 6, "run": "joint_v3_tag", "langs": ("fa", "ckb"), "tag": True, "init": None,
+             "title": "Persian and Central Kurdish in one model, with language tags"},
+}
+
+V3_TEST = {
+    "fa": LANGS["fa"]["test_text"],
+    "ckb": LANGS["ckb"]["test_text"],
+}
+V3_SENTENCES = {
+    "fa": [
+        "سلام، امروز هوا خیلی خوب است و می‌خواهم کمی در پارک قدم بزنم.",
+        "این یک آزمایش برای سنجش کیفیت مدل تبدیل متن به گفتار فارسی است.",
+        "دیروز با دوستام رفتیم سینما، فیلمش واقعاً عالی بود!",
+    ],
+    "ckb": [
+        "سڵاو، ئەمڕۆ کەشوهەوا زۆر خۆشە و دەمەوێت کەمێک لە پارک پیاسە بکەم.",
+        "ئەمە تاقیکردنەوەیەکە بۆ هەڵسەنگاندنی کوالیتی مۆدێلی گۆڕینی دەق بۆ دەنگی کوردی.",
+        "دوێنێ لەگەڵ هاوڕێکانم چووین بۆ سینەما، فیلمەکە بەڕاستی زۆر جوان بوو!",
+    ],
+}
+
+
+def _v3_table(current):
+    rows = ["| Run | Notebook | What it trains | Starts from | Tag |", "|---|---|---|---|---|"]
+    for key, r in V3_RUNS.items():
+        start = f"run {V3_RUNS[r['init']]['n']}" if r["init"] else "Audio8 base"
+        mark = "**" if key == current else ""
+        rows.append(f"| {mark}{r['n']}{mark} | `{NOTEBOOKS[key].split('/')[-1]}` | {mark}{r['title']}{mark} | {start} | "
+                    f"{'`[fa]`/`[ckb]`' if r['tag'] else '—'} |")
+    return "\n".join(rows)
+
+
+def _v3_spec(key):
+    r = V3_RUNS[key]
+    joint = len(r["langs"]) > 1
+    has_fa, has_ckb = "fa" in r["langs"], "ckb" in r["langs"]
+    init = V3_RUNS[r["init"]] if r["init"] else None
+    lang = r["langs"][0]
+    path = NOTEBOOKS[key]
+    license_ = "cc-by-nc-4.0" if has_ckb else "apache-2.0"
+
+    # -- intro
+    if init:
+        start_md = (f"It starts from the **final checkpoint of run {init['n']}** (`{init['run']}`), read directly from "
+                    f"your private training repo: **finish notebook {init['n']} first.** The cell that builds the "
+                    "starting model stops if that run has not reached its last step.")
+    else:
+        start_md = "It starts from the original **Audio8-TTS-Preview-0.6B**."
+    tag_md = ("**Language tag:** every training text starts with `[fa] ` or `[ckb] `, and so must every text you give "
+              "the finished model (the notebook adds it for you)." if r["tag"] else
+              "**No language tag:** the text is given as it is, as in the earlier models.")
+    data = []
+    if has_fa:
+        data.append("Persian: Mana-TTS (77 parts) + GPTInformal + Common Voice 17.0 Persian (`train` split)")
+    if has_ckb:
+        data.append("Central Kurdish: central-kurdish-tts4all (12 parts, CC BY-NC-ND 4.0) + Common Voice 17.0 "
+                    "Central Kurdish (`train` split)")
+    license_md = ("\n**⚠️ Non-commercial data.** central-kurdish-tts4all is CC BY-NC-ND 4.0: its prepared data stays in "
+                  "a **private** dataset repo and the model may be shared for non-commercial use only.\n" if has_ckb else "")
+    intro = f"""
+# 🎙️ Audio8 TTS — experiment v3, run {r['n']} of 6: {r['title']}
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ard9/Audio8-Persian-TTS/blob/main/notebooks/{path}) · Project: {REPO_URL}
+
+All six runs of the experiment are trained from scratch with the **same settings** (3 epochs, learning rate 3e-5, seed 1234) and this time **with Common Voice** added, so they can be compared with each other:
+
+{_v3_table(key)}
+
+**This run:** {r['title']}. {start_md}
+
+{tag_md}
+
+**Data:**
+{chr(10).join('- ' + d for d in data)}
+
+**Common Voice, and why it is safe for the unseen-speaker test:** only the `train` split is used. The unseen-speaker test set comes from the `test` and `dev` splits, and every speaker or sentence that occurs there is removed from the training data as well. Votes must be at least 2 up and 0 down, at most 200 clips per speaker are kept, leading and trailing silence is trimmed, and speaker IDs are replaced by short hashes. Every Common Voice speaker is trained **with a reference clip of the same speaker** (never as the default voice), which teaches voice cloning across many voices.
+
+**Evaluation set:** {'200 clips per language' if joint else '200 clips'}, chosen by a hash of the clip ID from the {'Mana-TTS/GPTInformal and tts4all' if joint else ('Mana-TTS/GPTInformal' if has_fa else 'tts4all')} data (never Common Voice). Runs that train the same language therefore report `eval_loss` on exactly the same clips.
+{license_md}
+**What happens automatically:**
+- 💾 Prepared data, checkpoints and audio samples are stored on the **Hugging Face Hub**. Data parts that earlier runs already prepared are downloaded, not encoded again.
+- 🔁 If the session ends, run **Run all** again, on the same or a different machine. Training resumes from the last checkpoint.
+- 🔊 After **every checkpoint**, the test sentences are generated and played right here.
+
+**Before you start:**
+1. **Runtime → Change runtime type** → pick a GPU (T4 works; L4/A100 are faster).
+2. Add a Hugging Face **write** token in Colab's 🔑 **Secrets** panel as `HF_TOKEN` (enable *Notebook access*). Never paste the token into a cell.
+3. Keep the settings in the next cell unchanged (they are the experiment design), then **Runtime → Run all**.
+"""
+
+    # -- settings
+    s = [f'''
+#@title ⚙️ Settings — experiment v3, run {r['n']} of 6
+#@markdown **{r['title']}.** These values are the experiment design: keep them so the six runs stay comparable.
+RUN_NAME = "{r['run']}"  #@param {{type:"string"}}
+LANG = "{lang}"  # text rules for test sentences given as plain text
+MODEL_LANGUAGES = {list(r['langs'])}
+LANG_TAG = {r['tag']}  # "[fa] " / "[ckb] " in front of every text, in training and when generating
+#@markdown ---
+#@markdown **Hugging Face storage** (needs `HF_TOKEN`).
+HF_USERNAME = "ArminRahimi"  #@param {{type:"string"}}''']
+    if joint:
+        s.append('''HF_FA_DATA_REPO = f"{HF_USERNAME}/audio8-fa-codes"    # public dataset: Persian codec codes (all sources CC0)
+HF_DATA_REPO = f"{HF_USERNAME}/audio8-ckb-codes"       # PRIVATE dataset: Kurdish codec codes (CC BY-NC-ND source)
+HF_TRAIN_REPO = f"{HF_USERNAME}/audio8-ckb-training"   # private: checkpoints, samples, manifests (with Kurdish text)''')
+    elif has_fa:
+        s.append('''HF_DATA_REPO = f"{HF_USERNAME}/audio8-fa-codes"        # public dataset: prepared codec codes (all sources CC0)
+HF_TRAIN_REPO = f"{HF_USERNAME}/audio8-fa-training"    # private: checkpoints, samples, manifests''')
+    else:
+        s.append('''HF_DATA_REPO = f"{HF_USERNAME}/audio8-ckb-codes"       # PRIVATE dataset (CC BY-NC-ND source)
+HF_TRAIN_REPO = f"{HF_USERNAME}/audio8-ckb-training"   # private: checkpoints, samples, manifests''')
+    s.append(f'''HF_MODEL_REPO = f"{{HF_USERNAME}}/audio8-v3-{{RUN_NAME}}"  # private model repo for the exported model
+MODEL_LICENSE = "{license_}"''')
+    if init:
+        s.append(f'''#@markdown ---
+#@markdown **Starting point:** the final checkpoint of run {init['n']} (`{init['run']}`), from your private training repo.
+INIT_FROM_RUN = "{init['run']}"  #@param {{type:"string"}}
+HF_INIT_TRAIN_REPO = f"{{HF_USERNAME}}/audio8-fa-training"
+HF_INIT_DATA_REPO = f"{{HF_USERNAME}}/audio8-fa-codes"
+INIT_LANG_TAG = {init['tag']}  # whether run {init['n']} was trained with language tags
+#@markdown Only for a quick trial: start from run {init['n']} before it has finished (not for the experiment).
+ALLOW_UNFINISHED_INIT = False  #@param {{type:"boolean"}}''')
+    s.append('''#@markdown ---
+#@markdown **Data** — parts already prepared on the Hub (by earlier runs) are downloaded, not encoded again.''')
+    if has_fa:
+        s.append('''MANA_PARTS = 77  #@param {type:"slider", min:1, max:77, step:1}
+USE_GPTINFORMAL = True  #@param {type:"boolean"}''')
+    if has_ckb:
+        s.append('''TTS4ALL_PARTS = 12  #@param {type:"slider", min:1, max:12, step:1}''')
+    s.append('''USE_COMMON_VOICE = True  #@param {type:"boolean"}''')
+    if joint:
+        s.append('''#@markdown **Kurdish repeat factor** — 1 = every clip seen as often as in runs 4 and 5 (matched exposure); 2 = Kurdish clips twice per epoch.
+CKB_REPEAT = 1.0  #@param {type:"number"}''')
+    s.append(f'''ONLY_HIGH_QUALITY = True  # Mana-TTS only (the other sources have no quality label)
+MAX_AUDIO_SECONDS = 20  #@param {{type:"number"}}
+#@markdown **Default voice** — the voice used without a reference clip{', one per language' if joint else ''}. `auto` = the {'speaker' if not joint else 'speaker per language'} with the most audio (never a Common Voice speaker).
+DEFAULT_VOICE = "auto"  #@param {{type:"string"}}
+#@markdown ---
+#@markdown **Training** — identical in all six runs. 0 means automatic, based on the GPU.
+EPOCHS = 3  #@param {{type:"number"}}
+LEARNING_RATE = 3e-5  #@param {{type:"number"}}
+SAVE_EVERY_STEPS = 1000  #@param {{type:"integer"}}
+KEEP_CHECKPOINTS = 1  #@param {{type:"integer"}}
+PRECISION = "auto"  #@param ["auto", "bf16", "fp16", "fp32"]
+BATCH_SIZE = 0  #@param {{type:"integer"}}
+GRAD_ACCUM = 0  #@param {{type:"integer"}}
+FREEZE_FAST_AR = False  #@param {{type:"boolean"}}
+''')
+    if joint:
+        sentences = [("fa", t) for t in V3_SENTENCES["fa"][:2]] + [("ckb", t) for t in V3_SENTENCES["ckb"][:2]]
+        body = "\n".join(f'    ("{l}", "{t}"),' for l, t in sentences)
+        s.append(f'''# Sentences read aloud after every checkpoint, as (language, text). Edit them freely.
+TEST_SENTENCES = [
+{body}
+]''')
+    else:
+        body = "\n".join(f'    "{t}",' for t in V3_SENTENCES[lang])
+        s.append(f'''# Sentences read aloud after every checkpoint. Edit them freely.
+TEST_SENTENCES = [
+{body}
+]''')
+    base_dir = 'f"init_{INIT_FROM_RUN}"' if init else '"base_model"'
+    settings = "\n".join(s) + "\n" + COMMON_PATHS.replace("__BASE_DIR__", base_dir)
+
+    # -- starting model and Hub
+    b = ['''
+#@title ⬇️ Download the Audio8 base model (≈ 2.5 GB)''' + (f", build the starting model from run {init['n']}" if init else "")
+         + ''' and connect the Hub
+import sys, importlib, shutil
+sys.path.insert(0, os.getcwd())
+import fa_tools as fa
+importlib.reload(fa)
+fa.add_repo_to_path(REPO_DIR)
+
+from huggingface_hub import snapshot_download
+AUDIO8_DIR = ROOT / "base_model"  # the original Audio8; its codec also encodes the data
+if not (AUDIO8_DIR / "codec.pth").is_file():
+    for repo_id in ("Edge0/Audio8-TTS-Preview-0.6b", "Audio8/Audio8-TTS-Preview-0.6b"):
+        try:
+            snapshot_download(repo_id, local_dir=str(AUDIO8_DIR), token=fa.hf_token())
+            break
+        except Exception as exc:
+            print(f"{repo_id}: {exc}")
+    else:
+        raise SystemExit("❌ Could not download the base model.")
+print("✅ Audio8 base model ready")
+''']
+    if joint:
+        b.append('''HUB_FA = fa.HubStore(HF_FA_DATA_REPO, HF_TRAIN_REPO)  # Persian data (public)
+HUB_FA.ensure_data_card(update=True)  # the card now lists Common Voice too
+# The Kurdish source is CC BY-NC-ND 4.0, so its prepared data repo is kept private.
+HUB = fa.HubStore(HF_DATA_REPO, HF_TRAIN_REPO, data_private=True, data_card=fa.DATA_CARD_CKB)
+HUB.ensure_data_card(update=True)
+print(f"✅ Hub: data → {HF_FA_DATA_REPO} (public) + {HF_DATA_REPO} (private) | checkpoints → https://huggingface.co/{HF_TRAIN_REPO} (private)")
+''')
+    elif has_fa:
+        b.append('''HUB = fa.HubStore(HF_DATA_REPO, HF_TRAIN_REPO)
+HUB.ensure_data_card(update=True)  # the card now lists Common Voice too
+print(f"✅ Hub: data → https://huggingface.co/datasets/{HF_DATA_REPO} | checkpoints → https://huggingface.co/{HF_TRAIN_REPO} (private)")
+''')
+    else:
+        b.append('''# The source data is CC BY-NC-ND 4.0, so the prepared data repo is kept private.
+HUB = fa.HubStore(HF_DATA_REPO, HF_TRAIN_REPO, data_private=True, data_card=fa.DATA_CARD_CKB)
+HUB.ensure_data_card(update=True)  # the card now lists Common Voice too
+print(f"✅ Hub: data → https://huggingface.co/datasets/{HF_DATA_REPO} (private) | checkpoints → https://huggingface.co/{HF_TRAIN_REPO} (private)")
+''')
+    if init:
+        b.append(f'''
+# The starting model = Audio8 + the weights of the final checkpoint of run {init['n']} (no optimizer state).
+if not (BASE_DIR / "model.safetensors").is_file():
+    INIT_HUB = fa.HubStore(HF_INIT_DATA_REPO, HF_INIT_TRAIN_REPO)
+    weights = INIT_HUB.download_checkpoint_weights(INIT_FROM_RUN, WORK_DIR / "init_weights")
+    if weights is None:
+        raise SystemExit(f"❌ {{INIT_FROM_RUN}} has no checkpoint in {{HF_INIT_TRAIN_REPO}} yet: run notebook {init['n']} first.")
+    step, total = fa.training_progress(weights)
+    print(f"{{INIT_FROM_RUN}}: {{weights.name}}, step {{step}} of {{total}}")
+    if step < total and not ALLOW_UNFINISHED_INIT:
+        raise SystemExit(f"❌ {{INIT_FROM_RUN}} has not finished (step {{step}} of {{total}}). Finish notebook {init['n']} first.")
+    fa.export_model(AUDIO8_DIR, weights, BASE_DIR, info={{"run": INIT_FROM_RUN, "checkpoint": weights.name,
+                                                         "step": step, "languages": ["fa"], "lang_tag": INIT_LANG_TAG}})
+    shutil.rmtree(weights.parent, ignore_errors=True)
+INIT_INFO = fa.read_model_info(BASE_DIR)
+print(f"✅ Starting model: {{INIT_INFO.get('run')}} {{INIT_INFO.get('checkpoint')}} (language tag: {{INIT_INFO.get('lang_tag')}})")
+''')
+    base_cell = "".join(b)
+
+    # -- data
+    cv_names = " and ".join(f"`cv_{l}`" for l in r["langs"])
+    data_md = f"""
+## 1️⃣ Data preparation
+
+Each dataset part is encoded to Audio8 codec codes once and stored as a `.tar` on the Hub; parts that already exist there (for example Mana-TTS{' and tts4all' if has_ckb else ''} from the earlier runs, or Common Voice from another v3 run) are only downloaded.
+
+**New in v3:** Common Voice ({cv_names}). The audio tars of the mirror `fsicoli/common_voice_17_0` are listed automatically and each is split into 8 parts, so one part takes minutes and a disconnect loses little work. The selection log shows how many clips and speakers were kept and how many were dropped (votes, dev/test speakers, dev/test sentences).
+
+At the end the manifest log shows the hours per source, how many clips have a reference clip, and the default voice{' of each language' if joint else ''}.
+
+> ⏱️ The first time, Common Voice takes a while to download and encode. Later runs reuse it.
+"""
+    if joint:
+        prep = '''
+#@title 🧹 Prepare data (resumes after a disconnect)
+OPTIONS = fa.PrepOptions(max_seconds=float(MAX_AUDIO_SECONDS), only_high_quality=ONLY_HIGH_QUALITY)
+PLAN_FA = {"mana": int(MANA_PARTS)}
+if USE_GPTINFORMAL:
+    PLAN_FA["gptinformal"] = 5
+PLAN_CKB = {"ckb_tts4all": int(TTS4ALL_PARTS)}
+if USE_COMMON_VOICE:
+    PLAN_FA["cv_fa"] = len(fa.dataset_files("cv_fa"))
+    PLAN_CKB["cv_ckb"] = len(fa.dataset_files("cv_ckb"))
+# Separate local folders and Hub repos per language: Kurdish data never goes to the public repo.
+fa.prepare_all(AUDIO8_DIR, WORK_DIR, DATA_DIR / "fa", PLAN_FA, OPTIONS, hub=HUB_FA)
+fa.prepare_all(AUDIO8_DIR, WORK_DIR, DATA_DIR / "ckb", PLAN_CKB, OPTIONS, hub=HUB)
+PLAN = {**PLAN_FA, **PLAN_CKB}
+TRAIN_JSONL, EVAL_JSONL = fa.build_manifests(
+    BASE_DIR, REPO_DIR, WORK_DIR, DATA_DIR, PLAN, max_length=MAX_LENGTH,
+    default_voice=DEFAULT_VOICE.strip() or "auto", lang_tag=LANG_TAG,
+    repeat={"ckb_tts4all": float(CKB_REPEAT), "cv_ckb": float(CKB_REPEAT)},
+    manifest_dir=RUN_DIR / "manifests", hub=HUB, run=RUN_NAME,
+)
+'''
+    else:
+        first = ('''PLAN = {"mana": int(MANA_PARTS)}
+if USE_GPTINFORMAL:
+    PLAN["gptinformal"] = 5''' if has_fa else '''PLAN = {"ckb_tts4all": int(TTS4ALL_PARTS)}''')
+        prep = f'''
+#@title 🧹 Prepare data (resumes after a disconnect)
+{first}
+if USE_COMMON_VOICE:
+    PLAN["cv_{lang}"] = len(fa.dataset_files("cv_{lang}"))
+fa.prepare_all(AUDIO8_DIR, WORK_DIR, DATA_DIR, PLAN,
+               fa.PrepOptions(max_seconds=float(MAX_AUDIO_SECONDS), only_high_quality=ONLY_HIGH_QUALITY),
+               hub=HUB)
+TRAIN_JSONL, EVAL_JSONL = fa.build_manifests(
+    BASE_DIR, REPO_DIR, WORK_DIR, DATA_DIR, PLAN, max_length=MAX_LENGTH,
+    default_voice=DEFAULT_VOICE.strip() or "auto", lang_tag=LANG_TAG,
+    manifest_dir=RUN_DIR / "manifests", hub=HUB, run=RUN_NAME,
+)
+'''
+
+    # -- model card for the upload cell
+    sources = []
+    if has_fa:
+        sources += ["[Mana-TTS](https://huggingface.co/datasets/MahtaFetrat/Mana-TTS) (CC0)",
+                    "[GPTInformal-Persian](https://huggingface.co/datasets/MahtaFetrat/GPTInformal-Persian) (CC0)"]
+    if has_ckb:
+        sources += ["[central-kurdish-tts4all](https://huggingface.co/datasets/aranemini/central-kurdish-tts4all) "
+                    "(CC BY-NC-ND 4.0: **non-commercial use only**)"]
+    sources += ["Common Voice 17.0 (CC0), `train` split: " + ", ".join(r["langs"])]
+    src_lines = "\\n".join(f"- {x}" for x in sources)
+    card_code = f'''tag_note = ("Put the language tag in front of the text: `[fa] ` for Persian, `[ckb] ` for Central Kurdish "
+            "(recorded in `audio8_finetune.json`)." if LANG_TAG else "No language tag: give the plain text.")
+card = (f"---\\nlicense: {{MODEL_LICENSE}}\\nlanguage: {{MODEL_LANGUAGES}}\\nbase_model: Audio8/Audio8-TTS-Preview-0.6b\\n"
+        f"pipeline_tag: text-to-speech\\n---\\n\\n# Audio8 TTS — experiment v3, run {r['n']}: {{RUN_NAME}}\\n\\n"
+        f"{r['title']}. Checkpoint: {{EXPORTED.name}}. "
+        f"Code: {REPO_URL}\\n\\n{{tag_note}}\\n\\nTraining data:\\n{src_lines}\\n").encode()'''
+
+    if init:
+        baseline_extra = ', lang_tag=INIT_INFO.get("lang_tag", False)'
+        start_label = f"Starting model (run {init['n']})"
+    else:
+        baseline_extra = ""
+        start_label = "Base model"
+
+    tips = f"""
+## 💡 Notes
+
+| Problem | Fix |
+|---|---|
+| `CUDA out of memory` | Lower `BATCH_SIZE` (e.g. 2 or 1) and raise `GRAD_ACCUM` (keep their product around 16). Note it: it changes the comparison slightly. |
+| `FloatingPointError` / `NaN` on T4 | `PRECISION = "fp32"` (slower but stable). |
+| `HF_TOKEN not found` / 401 / 403 | Use a **write** token of the account in `HF_USERNAME`, saved as the `HF_TOKEN` secret with notebook access on. |
+| HTTP 429 while downloading | The downloader waits and retries by itself; just let it run. |
+| The session ended | **Run all** again: finished data parts and the newest checkpoint are taken from the Hub. |
+
+**After training:** evaluate this run like the others (unseen-speaker test set: CER, WER, speaker similarity), then the listening test (mos-lab). The exported model goes to a **private** repo (`{"audio8-v3-" + r["run"]}`); publish it only after you have compared the six runs.
+"""
+
+    return {
+        "lang": lang,
+        "intro": intro,
+        "settings": settings,
+        "base_cell": base_cell,
+        "data_md": data_md,
+        "prep_cell": prep,
+        "start_label": start_label,
+        "clone_ref": ('clone_ref = fa.pick_clone_reference(refs, RUN_DIR / "manifests", lang="ckb")  # voice-clone test with a Kurdish speaker other than the default'
+                      if joint else
+                      'clone_ref = fa.pick_clone_reference(refs, RUN_DIR / "manifests")  # voice-clone test with a speaker other than the default voice'),
+        "refs_expr": 'fa.load_refs(DATA_DIR / "fa") + fa.load_refs(DATA_DIR / "ckb")' if joint else "fa.load_refs(DATA_DIR)",
+        "train_extra": "\n    lang_tag=LANG_TAG,",
+        "baseline_extra": baseline_extra,
+        "test_text": V3_TEST[lang],
+        "test_lang_param": 'TEXT_LANG = "fa"  #@param ["fa", "ckb"]\n' if joint else "",
+        "test_lang_expr": "TEXT_LANG" if joint else "LANG",
+        "test_extra": ',\n                                    lang_tag=LANG_TAG if ckpt else fa.read_model_info(BASE_DIR).get("lang_tag", False)',
+        "export_extra": ',\n                         info={"run": RUN_NAME, "checkpoint": ckpt.name, "languages": MODEL_LANGUAGES, "lang_tag": LANG_TAG}',
+        "card_code": card_code,
+        "tips": tips,
+    }
+
+
+SPECS = {**{k: {**v, "lang": k} for k, v in LANGS.items()}, **{k: _v3_spec(k) for k in V3_RUNS}}
+
+
+# ---------------------------------------------------------------------------
 # Notebook assembly (shared by all languages)
 # ---------------------------------------------------------------------------
 
 
-def build(lang):
-    L = LANGS[lang]
+def build(key):
+    return build_spec(SPECS[key])
+
+
+def build_spec(L):
     cells = []
 
     def md(text):
@@ -498,7 +871,7 @@ RUN_BASELINE = True  #@param {{type:"boolean"}}
 if RUN_BASELINE and not (SAMPLES_DIR / "base").is_dir():
     import gc, torch
     model, processor = fa.load_for_inference(BASE_DIR, None)
-    fa.write_samples(model, processor, SAMPLES_DIR / "base", TEST_SENTENCES[:2], None, 500, "{start} (before training)", lang=LANG)
+    fa.write_samples(model, processor, SAMPLES_DIR / "base", TEST_SENTENCES[:2], None, 500, "{start} (before training)", lang=LANG{L.get("baseline_extra", "")})
     del model, processor; gc.collect(); torch.cuda.empty_cache()
 elif RUN_BASELINE:
     print("{start} samples already exist:", SAMPLES_DIR / "base")
@@ -514,7 +887,7 @@ elif RUN_BASELINE:
 
     code(f'''
 #@title 🚀 Start / resume training
-refs = fa.load_refs(DATA_DIR)
+refs = {L.get("refs_expr", "fa.load_refs(DATA_DIR)")}
 {L["clone_ref"]}
 
 cfg = fa.TrainConfig(
@@ -525,7 +898,7 @@ cfg = fa.TrainConfig(
     learning_rate=float(LEARNING_RATE), epochs=float(EPOCHS),
     save_steps=int(SAVE_EVERY_STEPS), keep_checkpoints=int(KEEP_CHECKPOINTS),
     max_length=MAX_LENGTH, freeze_fast_ar=FREEZE_FAST_AR,
-    test_sentences=tuple(TEST_SENTENCES), lang=LANG, clone_reference=clone_ref,
+    test_sentences=tuple(TEST_SENTENCES), lang=LANG, clone_reference=clone_ref,{L.get("train_extra", "")}
     hub=HUB, hub_run=RUN_NAME,
 )
 FINAL_CKPT = fa.train(cfg)
@@ -573,7 +946,7 @@ if not seen:
 #@markdown `latest` = newest checkpoint, or a step number (e.g. `1200`), or `base` for the starting model.
 CHECKPOINT = "latest"  #@param {{type:"string"}}
 TEXT = "{L["test_text"]}"  #@param {{type:"string"}}
-#@markdown **Clone your own voice** (optional): a clean 5–10 second clip and its **exact** transcript. In Colab you are asked to upload it; elsewhere set `MY_VOICE_PATH`.
+{L.get("test_lang_param", "")}#@markdown **Clone your own voice** (optional): a clean 5–10 second clip and its **exact** transcript. In Colab you are asked to upload it; elsewhere set `MY_VOICE_PATH`.
 USE_MY_VOICE = False  #@param {{type:"boolean"}}
 UPLOAD_NEW_VOICE = False  #@param {{type:"boolean"}}
 MY_VOICE_PATH = ""  #@param {{type:"string"}}
@@ -614,7 +987,7 @@ if USE_MY_VOICE:
 t0 = time.time()
 audio, sr, finished = fa.synthesize(_TEST_MODEL, _TEST_PROC, TEXT, reference_audio=ref_audio,
                                     reference_text=REFERENCE_TEXT if ref_audio else None,
-                                    max_frames=1200, temperature=float(TEMPERATURE), seed=int(SEED), lang=LANG)
+                                    max_frames=1200, temperature=float(TEMPERATURE), seed=int(SEED), lang={L.get("test_lang_expr", "LANG")}{L.get("test_extra", "")})
 out_dir = RUN_DIR / "tests"; out_dir.mkdir(parents=True, exist_ok=True)
 out = out_dir / f"{{time.strftime('%Y%m%d_%H%M%S')}}_{{ckpt.name if ckpt else 'base'}}.wav"
 sf.write(out, audio, sr)
@@ -624,17 +997,28 @@ print("Saved:", out)
 display(Audio(audio, rate=sr))
 ''', title=True)
 
-    code('''
+    code(f'''
 #@title 📤 Export the final model (standalone bf16 folder ≈ 2.6 GB, on local disk)
-EXPORT_CHECKPOINT = "latest"  #@param {type:"string"}
+EXPORT_CHECKPOINT = "latest"  #@param {{type:"string"}}
 if not fa.list_checkpoints(CKPT_DIR):
     HUB.download_latest_checkpoint(RUN_NAME, CKPT_DIR)
 ckpt = fa.resolve_checkpoint(CKPT_DIR, EXPORT_CHECKPOINT)
-EXPORTED = fa.export_model(BASE_DIR, ckpt, EXPORT_DIR / ckpt.name)
-print(f"Exported {ckpt.name} to {EXPORTED}")
+EXPORTED = fa.export_model(BASE_DIR, ckpt, EXPORT_DIR / ckpt.name{L.get("export_extra", "")})
+print(f"Exported {{ckpt.name}} to {{EXPORTED}}")
 ''', title=True)
 
-    code(f'''
+    if "card_code" in L:
+        card_head = f'''
+#@title 🤗 Upload the exported model to Hugging Face (a **private** model repo)
+UPLOAD_SAMPLES = True  #@param {{type:"boolean"}}
+from huggingface_hub import HfApi
+if "EXPORTED" not in globals():
+    raise SystemExit("❌ Run the Export cell first.")
+api = HfApi(token=fa.hf_token())
+api.create_repo(HF_MODEL_REPO, private=True, exist_ok=True)  # make it public yourself after the evaluation
+{L["card_code"]}'''
+    else:
+        card_head = f'''
 #@title 🤗 Upload the exported model to Hugging Face (model repo)
 UPLOAD_SAMPLES = True  #@param {{type:"boolean"}}
 MODEL_CARD_URL = "{L["card_url"]}"  #@param {{type:"string"}}
@@ -648,7 +1032,8 @@ try:
     card = urllib.request.urlopen(MODEL_CARD_URL, timeout=20).read()
 except Exception as exc:
     print(f"⚠️ Could not fetch the model card ({{exc}}); uploading a minimal one.")
-    {L["card_fallback"]}
+    {L["card_fallback"]}'''
+    code(card_head + f'''
 api.upload_file(path_or_fileobj=card, path_in_repo="README.md", repo_id=HF_MODEL_REPO)
 api.upload_folder(folder_path=str(EXPORTED), repo_id=HF_MODEL_REPO,
                   ignore_patterns=["*.partial", "README.md", ".*", "*.jpeg", "*.jpg"],
@@ -681,12 +1066,13 @@ print(f"✅ Done: https://huggingface.co/{{HF_MODEL_REPO}}")
     return notebook
 
 
-def render(lang: str = "fa") -> str:
-    return json.dumps(build(lang), ensure_ascii=False, indent=1) + "\n"
+def render(key: str = "fa") -> str:
+    return json.dumps(build(key), ensure_ascii=False, indent=1) + "\n"
 
 
 if __name__ == "__main__":
-    for lang, name in NOTEBOOKS.items():
+    for key, name in NOTEBOOKS.items():
         out = ROOT / "notebooks" / name
-        out.write_text(render(lang), encoding="utf-8")
-        print("wrote", out, len(build(lang)["cells"]), "cells")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(render(key), encoding="utf-8")
+        print("wrote", out, len(build(key)["cells"]), "cells")
