@@ -236,6 +236,13 @@ Results: to be added here after each run (the evaluation notebook prints a ready
   (`git filter-repo --mailmap`, file contents unchanged) and force-pushed; all commit IDs changed
   (e.g. `Audio8-Persian-TTS` main is now `7daf6d8`, `mos-lab` main `2771898`). Old clones must be cloned
   again. GitHub may take a while to drop "noreply" from the contributors list.
+  Still listed on 23 Dec 2026 (the old commit is kept by `refs/pull/1/head`, which only GitHub can
+  remove): a GitHub Support ticket was filed that day. **Prevention:** every repo (`Audio8-Persian-TTS`,
+  `mos-lab`, `audio8-paper`) now runs `.github/workflows/authors.yml`, which fails on any new commit whose
+  author/committer/co-author e-mail is not `68514250+ard9@users.noreply.github.com` (committer
+  `noreply@github.com` for web merges; co-author `noreply@anthropic.com` for Claude); the local clones
+  have this identity in `git config`. In GitHub → Settings → Emails, "Keep my email addresses private"
+  keeps commits made on the website on the same address.
 
 ## 7. Open items
 
