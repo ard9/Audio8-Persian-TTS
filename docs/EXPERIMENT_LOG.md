@@ -54,9 +54,24 @@ check that the committed notebooks match them.
 | 14 Dec 2026 | Experiment v3 code and notebooks (PR #2). |
 | 15 Dec 2026 | Voice-cloning diagnosis (section 4): the v0.2 models ignore the reference voice. New evaluation notebook. Commit history of both repos rewritten to remove the wrong "noreply" author. |
 
-Conference plan: **SSW 2027** (deadline 1 April 2027; 4 pages, anonymized). Alternatives considered:
-Interspeech 2027 (deadline around 9 February 2027) and the LoResLM workshop (around 7 January 2027).
-Check the official dates before relying on them.
+**Venue (open, 23 Dec 2026).** Constraints from the authors: **no travel** (in-person presentation not
+possible) and **no budget** for fees. Considered:
+
+| Option | Status |
+|---|---|
+| SSW 2027 (details below) | dropped as first choice: registration fee and probably in-person presentation |
+| Journal without fee (subscription route), e.g. Computer Speech & Language, Speech Communication, Language Resources and Evaluation | no attendance, no fee, no deadline; the first author doubts acceptance |
+| Iranian IEEE-indexed conferences (ICCKE, AISP, ICSPIS, CSICC) | fees in rial, often online presentation; 2027 dates still to be checked |
+| SLT-Eval 2027 @ COLING (14 May 2027, Macau, hybrid) | remote presentation allowed; deadline 22 Jan 2027; registration fee unknown (ACL fee waivers may exist); fits an evaluation paper on the v0.2 diagnosis |
+| MDPI journals | avoid (article charge ≈ 2000 CHF; Preprints.org belongs to MDPI) |
+
+Previous plan, kept for reference: **SSW 2027** (14th ISCA Speech Synthesis Workshop, satellite of Interspeech 2027;
+Maceió, Brazil, 6–8 Sep 2027). Per the latest call (LINGUIST List 37.3634, checked 23 Dec 2026):
+submission system opens 30 Jan 2027, **deadline 1 Apr 2027 23:59 AoE**, notification 21 Jun, camera-ready
+4 Jul. An earlier call (37.2247, July 2026) said 20 Apr; plan for 1 Apr. Regular papers: 4 pages + up to
+2 pages for references/acknowledgements/AI-use disclosure (long papers: 8 + 2); **abstract ≤ 1,000
+characters** (the preprint's is 1,596). Alternatives considered: Interspeech 2027, the LoResLM workshop
+(dates not verified).
 
 ## 2a. The v0.2 runs and the preprint (facts from `ard9/audio8-paper`)
 
@@ -221,6 +236,13 @@ Results: to be added here after each run (the evaluation notebook prints a ready
   (`git filter-repo --mailmap`, file contents unchanged) and force-pushed; all commit IDs changed
   (e.g. `Audio8-Persian-TTS` main is now `7daf6d8`, `mos-lab` main `2771898`). Old clones must be cloned
   again. GitHub may take a while to drop "noreply" from the contributors list.
+  Still listed on 23 Dec 2026 (the old commit is kept by `refs/pull/1/head`, which only GitHub can
+  remove): a GitHub Support ticket was filed that day. **Prevention:** every repo (`Audio8-Persian-TTS`,
+  `mos-lab`, `audio8-paper`) now runs `.github/workflows/authors.yml`, which fails on any new commit whose
+  author/committer/co-author e-mail is not `68514250+ard9@users.noreply.github.com` (committer
+  `noreply@github.com` for web merges; co-author `noreply@anthropic.com` for Claude); the local clones
+  have this identity in `git config`. In GitHub → Settings → Emails, "Keep my email addresses private"
+  keeps commits made on the website on the same address.
 
 ## 7. Open items
 
@@ -229,4 +251,6 @@ Results: to be added here after each run (the evaluation notebook prints a ready
 - [ ] F5-TTS (Central Kurdish, `aranemini/central-kurdish-tts`) as a baseline: the inspection cell's output is still needed to write its synthesis cell.
 - [ ] mos-lab: create the Google Sheet backend (Apps Script `/exec` URL) and the final study with the v3 models.
 - [x] Rewrite the two "noreply" commits (done 15 Dec 2026, see section 6).
-- [ ] Conference paper (SSW 2027): 4 pages, ISCA template, anonymized, with the v3 results.
+- [ ] Choose the venue (see section 2, "Venue"): check 2027 dates, fees and online presentation of the Iranian IEEE conferences and SLT-Eval; then write the paper with the v3 results.
+- [ ] Hugging Face storage full (23 Dec 2026): find which repos use the space (storage cell given in chat) and free it; nothing deleted yet.
+- [ ] Run 1 `fa_v3_base`: started on a T4; an attempt to resume it on an L4 failed (fp16 checkpoint, bf16 GPU). Decision: all six runs on T4 (cheaper or equal in compute units, same hardware as the preprint; free and Pro T4 sessions can be mixed). Record s/step and compute units per hour at the next checkpoint.

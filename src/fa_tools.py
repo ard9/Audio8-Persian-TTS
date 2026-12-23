@@ -1974,6 +1974,13 @@ def train(cfg: TrainConfig) -> Path | None:
         f"checkpoint every {cfg.save_steps} steps"
     )
     log(f"resuming from {resume.name}" if resume else "no checkpoint yet; starting fresh")
+    if resume and (resume / "scaler.pt").is_file() and settings["precision"] != "fp16":
+        # fp16 checkpoints (T4) carry a loss-scaler state that a bf16/fp32 run cannot load.
+        raise SystemExit(
+            f"{resume.name} of this run was trained with fp16 (e.g. on a T4), but this GPU uses "
+            f"{settings['precision']}. Continue it on the same kind of GPU, or start a new run "
+            "(new RUN_NAME) on this GPU; mixing GPU types within one run makes it incomparable."
+        )
 
     trainer.train(resume_from_checkpoint=str(resume) if resume else None)
 
