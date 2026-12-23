@@ -54,7 +54,18 @@ check that the committed notebooks match them.
 | 14 Dec 2026 | Experiment v3 code and notebooks (PR #2). |
 | 15 Dec 2026 | Voice-cloning diagnosis (section 4): the v0.2 models ignore the reference voice. New evaluation notebook. Commit history of both repos rewritten to remove the wrong "noreply" author. |
 
-Conference plan: **SSW 2027** (14th ISCA Speech Synthesis Workshop, satellite of Interspeech 2027;
+**Venue (open, 23 Dec 2026).** Constraints from the authors: **no travel** (in-person presentation not
+possible) and **no budget** for fees. Considered:
+
+| Option | Status |
+|---|---|
+| SSW 2027 (details below) | dropped as first choice: registration fee and probably in-person presentation |
+| Journal without fee (subscription route), e.g. Computer Speech & Language, Speech Communication, Language Resources and Evaluation | no attendance, no fee, no deadline; the first author doubts acceptance |
+| Iranian IEEE-indexed conferences (ICCKE, AISP, ICSPIS, CSICC) | fees in rial, often online presentation; 2027 dates still to be checked |
+| SLT-Eval 2027 @ COLING (14 May 2027, Macau, hybrid) | remote presentation allowed; deadline 22 Jan 2027; registration fee unknown (ACL fee waivers may exist); fits an evaluation paper on the v0.2 diagnosis |
+| MDPI journals | avoid (article charge ≈ 2000 CHF; Preprints.org belongs to MDPI) |
+
+Previous plan, kept for reference: **SSW 2027** (14th ISCA Speech Synthesis Workshop, satellite of Interspeech 2027;
 Maceió, Brazil, 6–8 Sep 2027). Per the latest call (LINGUIST List 37.3634, checked 23 Dec 2026):
 submission system opens 30 Jan 2027, **deadline 1 Apr 2027 23:59 AoE**, notification 21 Jun, camera-ready
 4 Jul. An earlier call (37.2247, July 2026) said 20 Apr; plan for 1 Apr. Regular papers: 4 pages + up to
@@ -233,4 +244,6 @@ Results: to be added here after each run (the evaluation notebook prints a ready
 - [ ] F5-TTS (Central Kurdish, `aranemini/central-kurdish-tts`) as a baseline: the inspection cell's output is still needed to write its synthesis cell.
 - [ ] mos-lab: create the Google Sheet backend (Apps Script `/exec` URL) and the final study with the v3 models.
 - [x] Rewrite the two "noreply" commits (done 15 Dec 2026, see section 6).
-- [ ] Conference paper (SSW 2027): 4 pages, ISCA template, anonymized, with the v3 results.
+- [ ] Choose the venue (see section 2, "Venue"): check 2027 dates, fees and online presentation of the Iranian IEEE conferences and SLT-Eval; then write the paper with the v3 results.
+- [ ] Hugging Face storage full (23 Dec 2026): find which repos use the space (storage cell given in chat) and free it; nothing deleted yet.
+- [ ] Run 1 `fa_v3_base`: started on a T4; an attempt to resume it on an L4 failed (fp16 checkpoint, bf16 GPU). Decision: all six runs on T4 (cheaper or equal in compute units, same hardware as the preprint; free and Pro T4 sessions can be mixed). Record s/step and compute units per hour at the next checkpoint.
