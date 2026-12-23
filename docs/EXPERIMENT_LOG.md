@@ -54,9 +54,13 @@ check that the committed notebooks match them.
 | 14 Dec 2026 | Experiment v3 code and notebooks (PR #2). |
 | 15 Dec 2026 | Voice-cloning diagnosis (section 4): the v0.2 models ignore the reference voice. New evaluation notebook. Commit history of both repos rewritten to remove the wrong "noreply" author. |
 
-Conference plan: **SSW 2027** (deadline 1 April 2027; 4 pages, anonymized). Alternatives considered:
-Interspeech 2027 (deadline around 9 February 2027) and the LoResLM workshop (around 7 January 2027).
-Check the official dates before relying on them.
+Conference plan: **SSW 2027** (14th ISCA Speech Synthesis Workshop, satellite of Interspeech 2027;
+Maceió, Brazil, 6–8 Sep 2027). Per the latest call (LINGUIST List 37.3634, checked 23 Dec 2026):
+submission system opens 30 Jan 2027, **deadline 1 Apr 2027 23:59 AoE**, notification 21 Jun, camera-ready
+4 Jul. An earlier call (37.2247, July 2026) said 20 Apr; plan for 1 Apr. Regular papers: 4 pages + up to
+2 pages for references/acknowledgements/AI-use disclosure (long papers: 8 + 2); **abstract ≤ 1,000
+characters** (the preprint's is 1,596). Alternatives considered: Interspeech 2027, the LoResLM workshop
+(dates not verified).
 
 ## 2a. The v0.2 runs and the preprint (facts from `ard9/audio8-paper`)
 
